@@ -1,5 +1,11 @@
 # Current Session
 
+## 2026-11-16: Budget summary theo chu kỳ
+
+- `GET /financial-category/budget-summary/:month` now sums `totalSpent` / `actualIncome` over the spending cycle that starts in `month` (`cycleStartDate` from financial-setting), not the calendar month.
+- New `financial-setting/cycle.helper.ts` (`getCycleRangeForMonth`, `normalizeCycleStartDate`; day > month length clamps to the last day) + spec. Dashboard still has its own inline copy of the cycle logic.
+- Verification: financial Jest 73/73, `tsc --noEmit` and scoped ESLint pass. Not exercised against a live DB.
+
 ## 2026-11-09: Debt — gộp nhiều lần vay của một người vào một khoản
 
 - Model: one debt per person + direction. New `POST /financial-debt/:id/increase` (vay / cho vay thêm; reopens PAID_OFF), `POST /financial-debt/merge` (same direction, ACTIVE only; sources → status `MERGED`, `mergedIntoId`, outstanding 0; history `MERGED_OUT` / `MERGED_IN`; no wallet change), `POST /financial-debt/person-payment` (FIFO by `startDate`, `id`; one wallet change for the total, one PAYMENT history per debt).
