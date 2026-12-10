@@ -28,6 +28,7 @@ Searchable index of all analyzed modules. Use this to find the relevant document
 | Financial Dashboard | Dashboard aggregations | [financial-dashboard.md](financial-dashboard.md) | `src/module/financial/financial-dashboard/` | Various financial modules | — |
 | Financial Record | Bank transaction ingestion | [financial-record.md](financial-record.md) | `src/module/financial/financial-record/` | Wallet | Bank adapters |
 | Financial Debt | Debt tracking and history | [financial-debt.md](financial-debt.md) | `src/module/financial/financial-debt/` | Account | BaseCrudService |
+| Financial Cycle | Spending cycle date ranges: per-month start date (manual / detected from salary), missing months inferred from the nearest stored cycle | [financial-cycle.md](financial-cycle.md) | `src/module/financial/financial-cycle/` | Account | FinancialCycleService |
 | Financial Setting | Per-user financial preferences | [financial-setting.md](financial-setting.md) | `src/module/financial/financial-setting/` | Account | BaseCrudService |
 
 ## Utility / Operational Modules

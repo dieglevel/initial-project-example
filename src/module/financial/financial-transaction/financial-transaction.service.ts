@@ -508,7 +508,7 @@ export class FinancialTransactionService extends BaseCrudService<FinancialTransa
     const {
       page = 1,
       limit = 10,
-      sortBy = "transactionDate",
+      sortBy = "createdAt",
       sortOrder = "DESC",
     } = query;
 
@@ -585,7 +585,10 @@ export class FinancialTransactionService extends BaseCrudService<FinancialTransa
     );
 
     // 4. Áp dụng Sắp xếp & Phân trang
-    queryBuilder.orderBy(`transaction.${sortBy}`, sortOrder);
+    // Tie-breaker theo id để phân trang ổn định khi trùng giá trị sắp xếp
+    queryBuilder
+      .orderBy(`transaction.${sortBy}`, sortOrder)
+      .addOrderBy("transaction.id", sortOrder);
 
     const skip = (page - 1) * limit;
     queryBuilder.skip(skip).take(limit);

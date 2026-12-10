@@ -6,7 +6,7 @@ import { FinancialCategoryEntity } from "./_entities/financial-category.entity";
 import { FinancialCategoryBudgetEntity } from "./_entities/financial-category-budget.entity";
 import { FinancialCategoryBudgetService } from "./financial-category-budget.service";
 import { FinancialIncomePlanEntity } from "../financial-income-plan/_entities/financial-income-plan.entity";
-import { FinancialSettingEntity } from "../financial-setting/_entities/financial-setting.entity";
+import { FinancialCycleModule } from "../financial-cycle/financial-cycle.module";
 
 @Module({
   imports: [
@@ -14,8 +14,8 @@ import { FinancialSettingEntity } from "../financial-setting/_entities/financial
       FinancialCategoryEntity,
       FinancialCategoryBudgetEntity,
       FinancialIncomePlanEntity,
-      FinancialSettingEntity,
     ]),
+    FinancialCycleModule,
   ],
   controllers: [FinancialCategoryController],
   providers: [FinancialCategoryService, FinancialCategoryBudgetService],

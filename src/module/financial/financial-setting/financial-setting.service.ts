@@ -19,7 +19,6 @@ export class FinancialSettingService {
   ): Promise<FinancialSettingEntity> {
     const newSetting = this.FinancialSettingRepository.create({
       accountId: userId,
-      cycleStartDate: 1,
       theme: FINANCIAL_SETTING_THEME.HUTAO,
       themeMode: FINANCIAL_SETTING_THEME_MODE.LIGHT,
     });

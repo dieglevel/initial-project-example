@@ -1,5 +1,15 @@
 # Current Session
 
+## 2026-12-10: Kỳ chi tiêu nhập tay + transaction list
+
+- New module `financial-cycle` (table `financial-cycle`, unique accountId+month): per-month cycle start date; cycle M ends the day before cycle M+1 starts; months without a row fall back to `cycleStartDate`. Endpoints: `GET current|list|range/:month`, `PUT /:month`, `POST start-today`, `DELETE /:month`. Doc: `docs/ai/modules/financial-cycle.md`.
+- Dashboard MONTHLY and category budget summary now use `FinancialCycleService` (dashboard's inline cycle copy removed).
+- Migration `1794000009000-CreateFinancialCycles` creates the table and backfills past cycles from the largest income near each default start (≥ 50% of median, source DETECTED). Applied 2026-12-10 to local `defaultdb` (detected 2026-08/09/10) and **production** (detected 2026-08/09/10/11, all on "Lương" incomes); `DebtHistoryInterest1794000008000` was also applied to production in the same run.
+- Follow-up: removed `financial-setting.cycleStartDate` (entity, setting service, dashboard `period`, FE Settings select + types + i18n). Months without a stored cycle are now inferred from the nearest stored cycle keeping its day of month (no row at all → day 1). Upsert/reset validate increasing starts up to the nearest stored neighbours. Migration `1794000010000-DropSettingCycleStartDate` applied 2026-12-10 to local `defaultdb` and **production** — any BE build older than this change will fail on `financial-setting` queries (it still selects the column).
+- Transactions: `POST /financial-transaction/delete-many` (all-or-nothing); `/get` default sort `createdAt DESC, id DESC`.
+- FE: `useCycleRange` (server ranges) on transactions & categories pages, Settings card "Kỳ chi tiêu" (edit / reset / "Bắt đầu kỳ mới hôm nay"), removed `utils/helper/cycle.ts`; transaction page pagination fixed + bulk delete.
+- Verification: financial Jest 78/78 (cycle helper spec 9), BE/FE `tsc --noEmit` and scoped ESLint pass. Migration and endpoints not exercised against a live DB.
+
 ## 2026-11-16: Budget summary theo chu kỳ
 
 - `GET /financial-category/budget-summary/:month` now sums `totalSpent` / `actualIncome` over the spending cycle that starts in `month` (`cycleStartDate` from financial-setting), not the calendar month.

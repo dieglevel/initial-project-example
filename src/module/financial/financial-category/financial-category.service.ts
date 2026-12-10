@@ -34,8 +34,7 @@ import {
   type BudgetCategoryNode,
 } from "./budget-calculator";
 import { FinancialIncomePlanEntity } from "../financial-income-plan/_entities/financial-income-plan.entity";
-import { FinancialSettingEntity } from "../financial-setting/_entities/financial-setting.entity";
-import { getCycleRangeForMonth } from "../financial-setting/cycle.helper";
+import { FinancialCycleService } from "../financial-cycle/financial-cycle.service";
 
 @Injectable()
 export class FinancialCategoryService extends BaseCrudService<FinancialCategoryEntity> {
@@ -47,8 +46,7 @@ export class FinancialCategoryService extends BaseCrudService<FinancialCategoryE
     private readonly dataSource: DataSource,
     @InjectRepository(FinancialIncomePlanEntity)
     private readonly incomePlanRepository: Repository<FinancialIncomePlanEntity>,
-    @InjectRepository(FinancialSettingEntity)
-    private readonly settingRepository: Repository<FinancialSettingEntity>,
+    private readonly cycleService: FinancialCycleService,
   ) {
     super(financialCategoryRepository);
   }
@@ -393,14 +391,9 @@ export class FinancialCategoryService extends BaseCrudService<FinancialCategoryE
     const incomePlan = await this.incomePlanRepository.findOne({
       where: { accountId: user.sub, month },
     });
-    // Budget month = the spending cycle that starts in that month
-    const setting = await this.settingRepository.findOne({
-      where: { accountId: user.sub },
-    });
-    const { start: monthStart, end: monthEnd } = getCycleRangeForMonth(
-      month,
-      setting?.cycleStartDate ?? 1,
-    );
+    // Budget month = the spending cycle labelled with that month
+    const { startDate: monthStart, endDate: monthEnd } =
+      await this.cycleService.getRange(user.sub, month);
     const actualTotals = await this.financialCategoryRepository.manager
       .createQueryBuilder(FinancialTransactionEntity, "transaction")
       .select(

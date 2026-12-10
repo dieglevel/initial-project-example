@@ -94,12 +94,11 @@ export class FinancialTransaction_GetAll_Request {
   // --- SẮP XẾP (SORT) ---
   @ApiPropertyOptional({
     enum: FinancialTransactionSortBy,
-    default: FinancialTransactionSortBy.TRANSACTION_DATE,
+    default: FinancialTransactionSortBy.CREATED_AT,
   })
   @IsEnum(FinancialTransactionSortBy)
   @IsOptional()
-  sortBy?: FinancialTransactionSortBy =
-    FinancialTransactionSortBy.TRANSACTION_DATE;
+  sortBy?: FinancialTransactionSortBy = FinancialTransactionSortBy.CREATED_AT;
 
   @ApiPropertyOptional({ enum: SortOrder, default: SortOrder.DESC })
   @IsEnum(SortOrder)

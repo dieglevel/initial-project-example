@@ -1,11 +1,11 @@
 # Module: Financial Setting
 
 ## Purpose
-Manages per-user financial preferences including UI themes, display currency, application language, and customized monthly financial billing cycle start dates.
+Manages per-user financial preferences including UI themes, display currency, and application language.
 
 ## Responsibilities and Boundaries
 - Retrieve (`GET /financial-setting`) and update (`PATCH /financial-setting`) preferences for authenticated users.
-- Configure `cycleStartDate` (day of month 1-31), which governs period calculations across the dashboard and reports.
+- Spending cycles are NOT configured here any more: `cycleStartDate` was removed (migration `1794000010000`); see [financial-cycle.md](financial-cycle.md).
 - Configure default currency (`FINANCIAL_SETTING_CURRENCY` - VND, USD, etc.).
 - Configure theme and themeMode (`LIGHT`, `DARK`, `AUTO`, `HUTAO`, etc.).
 - Ensure a 1-to-1 relationship with `AccountEntity`.
@@ -25,14 +25,14 @@ src/module/financial/financial-setting/
 ```
 
 ## Main Components
-- **`FinancialSettingEntity`**: 1-to-1 with `AccountEntity`, storing `themeMode`, `theme`, `cycleStartDate`, `language`, and `currency`.
+- **`FinancialSettingEntity`**: 1-to-1 with `AccountEntity`, storing `themeMode`, `theme`, `language`, and `currency`.
 - **`FinancialSettingService`**: Handles fetching and patch-updating user settings, auto-initializing defaults if not found.
 - **`FinancialSettingController`**: Exposes `GET /financial-setting` and `PATCH /financial-setting`.
 
 ## Business and Data Flows
 1. User logs in and fetches settings to initialize client styling and currency formatting.
-2. User updates billing cycle start date (e.g. set to 15th of the month).
-3. `FinancialDashboardService` and `FinancialReportService` read `cycleStartDate` to compute user-specific monthly financial ranges.
+2. User updates theme / currency / language.
+3. Cycle ranges are served by `FinancialCycleService`, not by settings.
 
 ## Data Model and Relationships
 - One-to-One with `AccountEntity` (onDelete: CASCADE).
@@ -50,7 +50,6 @@ src/module/financial/financial-setting/
 - To add notification preferences (e.g., enable daily digest, email notifications), add boolean toggle columns to `FinancialSettingEntity` and update `FinancialSetting_Update_Request`.
 
 ## Constraints and Common Pitfalls
-- `cycleStartDate` must be between 1 and 31.
 - Never allow one user to view or modify another user's financial setting.
 
 ## Tests and Verification

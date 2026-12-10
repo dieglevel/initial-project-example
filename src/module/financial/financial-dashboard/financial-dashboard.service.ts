@@ -10,7 +10,6 @@ import { FinancialGoalEntity } from "../financial-goal/_entities/financial-goal.
 import { FinancialDebtEntity } from "../financial-debt/_entities/financial-debt.entity";
 import { FINANCIAL_DEBT_STATUS_ENUM } from "../financial-debt/financial-debt.enum";
 import { FINANCIAL_GOAL_STATUS } from "../financial-goal/financial-goal.enum";
-import { FinancialSettingEntity } from "../financial-setting/_entities/financial-setting.entity";
 import {
   FINANCIAL_TRANSACTION_TYPE,
   FINANCIAL_TRANSACTION_STATUS,
@@ -22,6 +21,8 @@ import {
   CategoryBreakdownItem,
   DashboardTimeFrame,
 } from "./dto/financial-dashboard.dto";
+import { FinancialCycleService } from "../financial-cycle/financial-cycle.service";
+import { addMonths } from "../financial-setting/cycle.helper";
 
 const VN_TZ = "Asia/Ho_Chi_Minh";
 /** Số ngày trước hạn được coi là "sắp đến hạn" */
@@ -30,6 +31,8 @@ const DEBT_DUE_SOON_DAYS = 7;
 @Injectable()
 export class FinancialDashboardService {
   constructor(
+    private readonly cycleService: FinancialCycleService,
+
     @InjectRepository(FinancialTransactionEntity)
     private readonly transactionRepository: Repository<FinancialTransactionEntity>,
 
@@ -44,9 +47,6 @@ export class FinancialDashboardService {
 
     @InjectRepository(FinancialDebtEntity)
     private readonly debtRepository: Repository<FinancialDebtEntity>,
-
-    @InjectRepository(FinancialSettingEntity)
-    private readonly settingRepository: Repository<FinancialSettingEntity>,
   ) {}
 
   async getDashboardSummary({
@@ -58,15 +58,6 @@ export class FinancialDashboardService {
   }): Promise<FinancialDashboard_Response> {
     const accountId = user.sub;
     const { walletId, timeFrame = DashboardTimeFrame.MONTHLY } = query;
-
-    // 0. Fetch user setting for cycleStartDate
-    const userSetting = await this.settingRepository.findOne({
-      where: { accountId },
-    });
-    const cycleStartDate = Math.max(
-      1,
-      Math.min(31, Number(userSetting?.cycleStartDate || 1)),
-    );
 
     // 1. Determine Date Range
     let startDate: Date;
@@ -87,30 +78,14 @@ export class FinancialDashboardService {
       startDate = ref.startOf("year").toDate();
       endDate = ref.endOf("year").toDate();
     } else {
-      // Default / MONTHLY calculated with cycleStartDate
-      if (cycleStartDate === 1) {
-        const ref = now.add(offset, "month");
-        startDate = ref.startOf("month").toDate();
-        endDate = ref.endOf("month").toDate();
-      } else {
-        // Ngày bắt đầu chu kỳ trong 1 tháng (vd 31 → 28/29 ở tháng 2)
-        const cycleDayIn = (d: dayjs.Dayjs) =>
-          Math.min(cycleStartDate, d.daysInMonth());
-
-        // Tháng chứa ngày bắt đầu của chu kỳ hiện tại, rồi lùi theo offset
-        const currentBase =
-          now.date() < cycleDayIn(now) ? now.subtract(1, "month") : now;
-        const baseDate = currentBase.startOf("month").add(offset, "month");
-
-        startDate = baseDate.date(cycleDayIn(baseDate)).startOf("day").toDate();
-
-        const nextMonth = baseDate.add(1, "month");
-        endDate = nextMonth
-          .date(cycleDayIn(nextMonth))
-          .startOf("day")
-          .subtract(1, "millisecond")
-          .toDate();
-      }
+      // Default / MONTHLY: kỳ chi tiêu (xem FinancialCycleService)
+      const current = await this.cycleService.getCurrent(accountId);
+      const range = await this.cycleService.getRange(
+        accountId,
+        addMonths(current.month, offset),
+      );
+      startDate = dayjs(range.startDate).startOf("day").toDate();
+      endDate = dayjs(range.endDate).endOf("day").toDate();
     }
 
     // 2. Fetch Transactions in date range
@@ -383,7 +358,6 @@ export class FinancialDashboardService {
       period: {
         startDate: dayjs(startDate).format("YYYY-MM-DD"),
         endDate: dayjs(endDate).format("YYYY-MM-DD"),
-        cycleStartDate,
       },
       summary: {
         totalIncome,

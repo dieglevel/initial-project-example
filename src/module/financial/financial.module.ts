@@ -13,6 +13,7 @@ import { FinancialDashboardModule } from "./financial-dashboard/financial-dashbo
 import { FinancialRecordModule } from "./financial-record/financial-record.module";
 import { FinancialDebtModule } from "./financial-debt/financial-debt.module";
 import { FinancialIncomePlanModule } from "./financial-income-plan/financial-income-plan.module";
+import { FinancialCycleModule } from "./financial-cycle/financial-cycle.module";
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { FinancialIncomePlanModule } from "./financial-income-plan/financial-inc
     FinancialRecordModule,
     FinancialDebtModule,
     FinancialIncomePlanModule,
+    FinancialCycleModule,
   ],
   providers: [],
 })

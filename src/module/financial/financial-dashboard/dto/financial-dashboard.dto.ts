@@ -120,7 +120,6 @@ export class FinancialDashboard_Response {
   period?: {
     startDate: string;
     endDate: string;
-    cycleStartDate: number;
   };
   summary: {
     totalIncome: number;

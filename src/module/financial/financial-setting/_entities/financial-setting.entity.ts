@@ -31,10 +31,6 @@ export class FinancialSettingEntity extends BaseEntity {
   @IsOptional()
   theme: FINANCIAL_SETTING_THEME;
 
-  @Column({ type: "int", default: 1 })
-  @IsOptional()
-  cycleStartDate: number;
-
   @Column({
     type: "enum",
     enum: FINANCIAL_SETTING_LANGUAGE,

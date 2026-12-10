@@ -35,7 +35,8 @@ src/module/financial/financial-transaction/
 
 - **`FinancialTransactionEntity`**: Main transaction record storing total amount, wallet reference, status, merchant, creation timestamp, and the user-facing `transactionDate`.
 - **`FinancialTransactionItemEntity`**: Sub-items representing specific category splits within a single transaction.
-- **`FinancialTransactionController`**: Exposes `/get`, `/view/:id`, and overrides `/create`, `/update/:id`, `/delete/:id` with `@UseIdempotency()`.
+- **`FinancialTransactionController`**: Exposes `/get`, `/view/:id`, and overrides `/create`, `/update/:id`, `/delete/:id` with `@UseIdempotency()`. `POST /delete-many` (`{ ids }`, 1–500) deletes several transactions in one DB transaction (all-or-nothing, 404 listing missing ids), reusing the same balance reversal as single delete.
+- `/get` defaults to `sortBy=createdAt DESC` with `id` as a tie-breaker for stable paging.
 - **`FinancialTransactionService`**: Orchestrates balance recalculation, database transactions, and refund tracking.
 
 ## Business and Data Flows

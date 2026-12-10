@@ -1,11 +1,11 @@
 # Module: Financial Dashboard
 
 ## Purpose
-Consolidated financial dashboard aggregator. Serves high-level summaries for mobile and web home screens, incorporating current balances, cash flow timelines, category spending breakdowns, goal progress, and debt obligations tailored to the user's billing cycle start date.
+Consolidated financial dashboard aggregator. Serves high-level summaries for mobile and web home screens, incorporating current balances, cash flow timelines, category spending breakdowns, goal progress, and debt obligations tailored to the user's spending cycles (financial-cycle).
 
 ## Responsibilities and Boundaries
 - Serve a single high-performance summary endpoint (`GET /financial-dashboard/summary`) for client home screens.
-- Calculate user financial cycle periods using per-user `cycleStartDate` from `FinancialSettingEntity`.
+- Calculate MONTHLY periods via `FinancialCycleService` (per-month start date; missing months inferred from the nearest stored cycle).
 - Aggregate total balance across all user wallets (or a single filtered wallet).
 - Compute current cycle income, expense, and net savings.
 - Generate cash flow timeline points for sparklines/charts.
@@ -45,7 +45,7 @@ src/module/financial/financial-dashboard/
 - **Domain**: All major financial submodules.
 
 ## Existing Patterns and Conventions
-- Uses `cycleStartDate` from settings to compute custom billing cycle boundaries rather than strictly defaulting to calendar month starts.
+- Uses `FinancialCycleService` (financial-cycle module) for cycle boundaries rather than calendar month starts.
 - Returns comprehensive single-shot payload to reduce mobile client round-trips.
 
 ## Extension Guide
@@ -59,7 +59,7 @@ src/module/financial/financial-dashboard/
 - Run `pnpm run build` to verify DTO and type safety.
 
 ## Notes (verified 2026-11-07)
-- **Period navigation**: `GET /financial-dashboard/summary` accepts `offset` (int, `-240..0`, default 0) — 0 = current period, -1 = previous week/month/year depending on `timeFrame`. Monthly periods respect `cycleStartDate` (the current cycle's start month is computed first, then shifted), so consecutive offsets are contiguous; a cycle day larger than the month length is clamped (e.g. 31 → 28/29 in February).
+- **Period navigation**: `GET /financial-dashboard/summary` accepts `offset` (int, `-240..0`, default 0) — 0 = current period, -1 = previous week/month/year depending on `timeFrame`. Monthly periods come from `FinancialCycleService` (current cycle month, then shifted by `offset`), so consecutive offsets are contiguous. `period` no longer returns `cycleStartDate`.
 - **`goalsSummary`**: `ACTIVE` goals only, nearest `deadline` first (nulls last), then newest; max 4.
 - **`debtsSummary`**: `ACTIVE` debts only, max 4: overdue (oldest due first) → due within 7 days → newest. Items include `name`, `namePerson` and `direction`.
 

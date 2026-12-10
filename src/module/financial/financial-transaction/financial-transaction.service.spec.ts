@@ -37,6 +37,7 @@ type QueryBuilder = {
   where: jest.Mock;
   andWhere: jest.Mock;
   orderBy: jest.Mock;
+  addOrderBy: jest.Mock;
   skip: jest.Mock;
   take: jest.Mock;
   getMany: jest.Mock;
@@ -77,6 +78,7 @@ const createQueryBuilder = (
   where: jest.fn().mockReturnThis(),
   andWhere: jest.fn().mockReturnThis(),
   orderBy: jest.fn().mockReturnThis(),
+  addOrderBy: jest.fn().mockReturnThis(),
   skip: jest.fn().mockReturnThis(),
   take: jest.fn().mockReturnThis(),
   getMany: jest.fn().mockResolvedValue(many),
@@ -800,9 +802,10 @@ describe("FinancialTransactionService", () => {
         totalPages: 0,
       });
       expect(builder.orderBy).toHaveBeenCalledWith(
-        "transaction.transactionDate",
+        "transaction.createdAt",
         "DESC",
       );
+      expect(builder.addOrderBy).toHaveBeenCalledWith("transaction.id", "DESC");
       expect(builder.skip).toHaveBeenCalledWith(0);
       expect(builder.take).toHaveBeenCalledWith(10);
     });
