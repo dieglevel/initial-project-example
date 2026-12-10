@@ -7,6 +7,7 @@ export interface ParsedBankNotification {
   description: string;
   merchant?: string;
   accountNumber?: string;
+  remainingBalance?: number;
 }
 
 export interface IBankNotificationAdapter {

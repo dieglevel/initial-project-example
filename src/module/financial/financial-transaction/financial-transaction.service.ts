@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository, DataSource } from "typeorm";
+import { Repository, DataSource, In, type EntityManager } from "typeorm";
 import { FinancialTransactionEntity } from "./_entities/financial-transaction.entity";
 import { BaseCrudService } from "@/common/service/base-crud.service";
 import type { FinancialTransaction_Create_Request } from "./dto/create.dto";
@@ -406,54 +406,96 @@ export class FinancialTransactionService extends BaseCrudService<FinancialTransa
         throw new NotFoundException("Transaction not found");
       }
 
-      // 2. Chỉ hoàn tiền / cập nhật lại số dư nếu giao dịch đã COMPLETED
-      if (transaction.status === FINANCIAL_TRANSACTION_STATUS.COMPLETED) {
-        // Lock ví nguồn để tránh race condition khi cập nhật lại số dư
-        const wallet = await manager.findOne(FinancialWalletEntity, {
-          where: { id: transaction.wallet.id },
-          lock: { mode: "pessimistic_write" },
-        });
-
-        if (!wallet) {
-          throw new NotFoundException("Associated wallet not found");
-        }
-
-        const amount = Number(transaction.amount);
-        let currentBalance = Number(wallet.balance);
-
-        // Hoàn tiền lại ví theo loại giao dịch (Đảo ngược ảnh hưởng)
-        switch (transaction.type) {
-          case FINANCIAL_TRANSACTION_TYPE.EXPENSE:
-          case FINANCIAL_TRANSACTION_TYPE.TRANSFER:
-            // Giao dịch chi/chuyển tiền đã trừ ví -> xóa thì hoàn lại tiền
-            currentBalance += amount;
-            break;
-
-          case FINANCIAL_TRANSACTION_TYPE.INCOME:
-          case FINANCIAL_TRANSACTION_TYPE.REFUND:
-          case FINANCIAL_TRANSACTION_TYPE.ADJUSTMENT:
-            // Giao dịch thu/hoàn tiền đã cộng ví -> xóa thì trừ lại tiền
-            currentBalance -= amount;
-            break;
-
-          default:
-            break;
-        }
-
-        wallet.balance = currentBalance;
-        await manager.save(wallet);
-      }
-
-      // 3. Xóa các Transaction Items liên quan (nếu CASCADE trên DB chưa cấu hình)
-      await manager.delete(FinancialTransactionItemEntity, {
-        transactionId: id,
-      });
-
-      // 4. Xóa chính bản ghi Transaction
-      await manager.remove(transaction);
-
+      await this.removeTransactionWithReversal(manager, transaction);
       return true;
     });
+  }
+
+  /**
+   * Xóa nhiều giao dịch trong MỘT DB transaction: hoặc xóa hết, hoặc không xóa gì.
+   * Nếu có id không tồn tại / không thuộc user thì báo lỗi và không xóa gì cả.
+   */
+  async deleteMany(
+    ids: number[],
+    user: JwtPayload,
+  ): Promise<{ deletedCount: number }> {
+    const uniqueIds = Array.from(new Set(ids)).sort((a, b) => a - b);
+
+    return await this.dataSource.transaction(async (manager) => {
+      const transactions = await manager.find(FinancialTransactionEntity, {
+        where: { id: In(uniqueIds), account: { id: user.sub } },
+        relations: ["wallet"],
+        order: { id: "ASC" },
+      });
+
+      if (transactions.length !== uniqueIds.length) {
+        const found = new Set(transactions.map((t) => t.id));
+        const missing = uniqueIds.filter((id) => !found.has(id));
+        throw new NotFoundException(
+          `Transactions not found: ${missing.join(", ")}`,
+        );
+      }
+
+      for (const transaction of transactions) {
+        await this.removeTransactionWithReversal(manager, transaction);
+      }
+
+      return { deletedCount: transactions.length };
+    });
+  }
+
+  /** Đảo ngược ảnh hưởng lên số dư ví (nếu COMPLETED) rồi xóa giao dịch + items. */
+  private async removeTransactionWithReversal(
+    manager: EntityManager,
+    transaction: FinancialTransactionEntity,
+  ): Promise<void> {
+    const id = transaction.id;
+
+    // 2. Chỉ hoàn tiền / cập nhật lại số dư nếu giao dịch đã COMPLETED
+    if (transaction.status === FINANCIAL_TRANSACTION_STATUS.COMPLETED) {
+      // Lock ví nguồn để tránh race condition khi cập nhật lại số dư
+      const wallet = await manager.findOne(FinancialWalletEntity, {
+        where: { id: transaction.wallet.id },
+        lock: { mode: "pessimistic_write" },
+      });
+
+      if (!wallet) {
+        throw new NotFoundException("Associated wallet not found");
+      }
+
+      const amount = Number(transaction.amount);
+      let currentBalance = Number(wallet.balance);
+
+      // Hoàn tiền lại ví theo loại giao dịch (Đảo ngược ảnh hưởng)
+      switch (transaction.type) {
+        case FINANCIAL_TRANSACTION_TYPE.EXPENSE:
+        case FINANCIAL_TRANSACTION_TYPE.TRANSFER:
+          // Giao dịch chi/chuyển tiền đã trừ ví -> xóa thì hoàn lại tiền
+          currentBalance += amount;
+          break;
+
+        case FINANCIAL_TRANSACTION_TYPE.INCOME:
+        case FINANCIAL_TRANSACTION_TYPE.REFUND:
+        case FINANCIAL_TRANSACTION_TYPE.ADJUSTMENT:
+          // Giao dịch thu/hoàn tiền đã cộng ví -> xóa thì trừ lại tiền
+          currentBalance -= amount;
+          break;
+
+        default:
+          break;
+      }
+
+      wallet.balance = currentBalance;
+      await manager.save(wallet);
+    }
+
+    // 3. Xóa các Transaction Items liên quan (nếu CASCADE trên DB chưa cấu hình)
+    await manager.delete(FinancialTransactionItemEntity, {
+      transactionId: id,
+    });
+
+    // 4. Xóa chính bản ghi Transaction
+    await manager.remove(transaction);
   }
 
   async get({

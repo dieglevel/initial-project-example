@@ -26,7 +26,11 @@ import {
   FinancialTransaction_Paging_Response,
   type FinancialTransaction_GetAll_Request,
 } from "./dto/paging.dto";
-import { FinancialTransaction_Delete_Response } from "./dto/delete.dto";
+import {
+  FinancialTransaction_Delete_Response,
+  FinancialTransaction_DeleteMany_Request,
+  FinancialTransaction_DeleteMany_Response,
+} from "./dto/delete.dto";
 import { FinancialTransactionEntity } from "./_entities/financial-transaction.entity";
 import { CreateGenericController } from "@/common/controller/base-crud.controller";
 import { CurrentUser } from "@/module/auth/decorator/current-user.decorator";
@@ -154,5 +158,27 @@ export class FinancialTransactionController extends CreateGenericController({
     @CurrentUser() user: JwtPayload,
   ) {
     return this.financialTransactionService.deleteOverride(id, user);
+  }
+
+  /**
+   * Delete many financial transactions at once (all-or-nothing).
+   *
+   * Idempotency-Key REQUIRED so accidental double-clicks don't result in errors.
+   */
+  @Post("/delete-many")
+  @HttpCode(200)
+  @UseIdempotency()
+  @UseInterceptors(IdempotencyInterceptor)
+  @ApiBaseResponse(FinancialTransaction_DeleteMany_Response)
+  @ApiHeader({
+    name: "Idempotency-Key",
+    description: "UUID v4 — required to prevent duplicate deletes",
+    required: true,
+  })
+  async deleteMany(
+    @Body() dto: FinancialTransaction_DeleteMany_Request,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.financialTransactionService.deleteMany(dto.ids, user);
   }
 }

@@ -30,9 +30,17 @@ export class VietinBankAdapter implements IBankNotificationAdapter {
     const transactionMatch = rawText.match(
       /(?:GD|BDSD)?\s*:\s*([+-])\s*([\d,.]+)\s*(?:VND|đ)?/i,
     );
+    const remainingBalanceMatch = rawText.match(
+      /(?:SDC|So du cuoi)\s*:\s*([\d,.]+)\s*(?:VND|đ)?/i,
+    );
 
     let amount = 0;
+    let remainingBalance = 0;
     let type = FINANCIAL_TRANSACTION_TYPE.EXPENSE;
+
+    if (remainingBalanceMatch && remainingBalanceMatch[1]) {
+      remainingBalance = this.cleanAmount(remainingBalanceMatch[1]);
+    }
 
     if (transactionMatch) {
       const sign = transactionMatch[1];
