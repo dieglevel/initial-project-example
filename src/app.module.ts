@@ -20,6 +20,7 @@ import { StaticFileModule } from "./module/static-file/static-file.module";
 import { InitialServeStaticModule } from "./common/config/serve-static.module";
 import { InitialScheduleModule } from "./common/config/schedule.module";
 import { FinancialModule } from "./module/financial/financial.module";
+import { Connect4Module } from "./module/game-connect4/connect4.module";
 import { HealthCheckModule } from "./module/health-check/health-check.module";
 import { AppGateway } from "./gateway/app.gateway";
 import { OpenTelemetryInterceptor } from "./common/interceptor/open-telementry.interceptor";
@@ -46,6 +47,7 @@ import { SourceInspectorModule } from "./module/source-inspector/source-inspecto
     FeedbackModule,
 
     FinancialModule,
+    Connect4Module,
 
     HealthCheckModule,
     TelemetryModule,
@@ -62,7 +64,7 @@ import { SourceInspectorModule } from "./module/source-inspector/source-inspecto
       provide: APP_INTERCEPTOR,
       useClass: OpenTelemetryInterceptor,
     },
-    // AppGateway,
+    AppGateway,
   ],
 })
 export class AppModule implements NestModule {

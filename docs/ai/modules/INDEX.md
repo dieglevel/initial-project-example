@@ -31,6 +31,12 @@ Searchable index of all analyzed modules. Use this to find the relevant document
 | Financial Cycle | Spending cycle date ranges: per-month start date (manual / detected from salary), missing months inferred from the nearest stored cycle | [financial-cycle.md](financial-cycle.md) | `src/module/financial/financial-cycle/` | Account | FinancialCycleService |
 | Financial Setting | Per-user financial preferences | [financial-setting.md](financial-setting.md) | `src/module/financial/financial-setting/` | Account | BaseCrudService |
 
+## Game Modules
+
+| Module | Responsibility | Documentation | Entry Point |
+|---|---|---|---|
+| Game Connect4 | "4 Liên Tiếp" over Socket.IO `/connect4`: anonymous players, rooms, spectators, per-room chat, leaderboard | [game-connect4.md](game-connect4.md) | `src/module/game-connect4/` |
+
 ## Utility / Operational Modules
 
 | Module | Responsibility | Documentation | Entry Point |
@@ -38,7 +44,7 @@ Searchable index of all analyzed modules. Use this to find the relevant document
 | Health Check | Health endpoint | — | `src/module/health-check/` |
 | System Information | Server system metrics | — | `src/module/system-information/` |
 | Telemetry | OpenTelemetry dashboard | — | `src/telemetry/` |
-| Gateway (WebSocket) | Real-time communication (disabled) | — | `src/gateway/` |
+| Gateway (WebSocket) | Test gateway on the HTTP port (`message` → `events`, no auth) | — | `src/gateway/` |
 
 ---
 

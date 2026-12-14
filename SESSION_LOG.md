@@ -1,5 +1,13 @@
 # Current Session
 
+## 2026-12-14: Socket test page + game "4 Liên Tiếp"
+
+- `AppGateway` re-enabled on the HTTP port (was port 8000, commented out); `message` handler needs no login. Global `AuthGuard` now skips non-HTTP contexts.
+- New module `game-connect4` (doc `docs/ai/modules/game-connect4.md`): Socket.IO namespace `/connect4`, anonymous players (id + hashed secret), rooms, spectators, per-room chat in DB, leaderboard, 30 s reconnect grace.
+- Migration `1794000011000-CreateConnect4Tables` applied to local `defaultdb` only (test rows removed). **Not on production yet.**
+- FE: `/socket-test` and `/connect4?room=CODE` (menu "Công cụ"), `socket.io-client` added.
+- Verification: connect4 logic spec 5/5; socket end-to-end scripts against a temp server (register/restore/impersonation, create/join, auto start, spectator, turn checks, win, chat + history on rejoin, leaderboard, rematch, forfeit, reconnect grace) all passed; BE/FE tsc + ESLint clean; FE vite build OK. UI not checked in a browser.
+
 ## 2026-12-10: Kỳ chi tiêu nhập tay + transaction list
 
 - New module `financial-cycle` (table `financial-cycle`, unique accountId+month): per-month cycle start date; cycle M ends the day before cycle M+1 starts; months without a row fall back to `cycleStartDate`. Endpoints: `GET current|list|range/:month`, `PUT /:month`, `POST start-today`, `DELETE /:month`. Doc: `docs/ai/modules/financial-cycle.md`.

@@ -1,4 +1,4 @@
-import { OnApplicationBootstrap, UseFilters, UseGuards } from "@nestjs/common";
+import { OnApplicationBootstrap, UseFilters } from "@nestjs/common";
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -10,11 +10,22 @@ import {
   OnGatewayDisconnect,
 } from "@nestjs/websockets";
 import { Server, Socket } from "socket.io";
-import { AuthGuard } from "@/module/auth/jwt.guard";
-import { WsAuthGuard } from "./ws.guard";
 import { WsExceptionFilter } from "./ws-exception.filter";
 
-@WebSocketGateway(8000)
+/**
+ * Socket.IO on the same HTTP server/port as the REST API (path "/socket.io",
+ * not under the "api" prefix) — a separate port is not reachable once deployed.
+ */
+@WebSocketGateway({
+  cors: {
+    credentials: true,
+    origin: [
+      "https://dieglevel.github.io",
+      "http://localhost:5173",
+      "http://localhost:5174",
+    ],
+  },
+})
 export class AppGateway
   implements OnGatewayConnection, OnGatewayDisconnect, OnApplicationBootstrap
 {
@@ -22,12 +33,8 @@ export class AppGateway
   server: Server;
 
   onApplicationBootstrap() {
-    const url = `http://localhost:8000`;
-    const green = "\x1b[32m";
-    const reset = "\x1b[0m";
     console.log(
-      "WebSocket Gateway is bootstrapped and ready to accept connections.",
-      green + url + reset,
+      "WebSocket Gateway ready on the HTTP server (path /socket.io).",
     );
   }
 
@@ -43,7 +50,7 @@ export class AppGateway
     console.log(`Client disconnected: ${client.id}`);
   }
 
-  @UseGuards(WsAuthGuard)
+  // Không cần đăng nhập. Sự kiện cần bảo vệ thì thêm @UseGuards(WsAuthGuard).
   @UseFilters(WsExceptionFilter)
   @SubscribeMessage("message")
   handleMessage(
