@@ -1,10 +1,18 @@
 # Current Session
 
+## 2026-12-16: Notification core fix + header bell
+
+- Budget alert query referenced `transaction.categoryId` (column does not exist) → cron always threw, zero notifications ever created (credit-card alerts never ran either). Rewritten: current spending cycle + per-month budgets + transaction items; per-account/per-kind error isolation; Vietnamese texts; VN dates; cron hourly 07–22 with timeZone.
+- Controller no longer extends `CreateGenericController` (unscoped `/paging`, `/update`, `/delete`); new scoped `list`, `unread-count`, `mark-all-read`, soft `delete`. Removed unused create/update/paging/delete DTOs.
+- FE: `NotificationBell` in header (desktop + mobile), runs smart alerts once per session; `useMutation` supports `options.meta.silent` (no global loading).
+- Verification: integration script on local DB with temporary data (2 budget + 1 credit card alert, dedupe, deleted not recreated, mark read/all, foreign account 404) passed, data cleaned up; BE Jest 87/87; BE/FE tsc + ESLint clean; FE vite build OK. Bell UI not checked in a browser. No migration needed.
+- Not done yet (see proposal in chat): report rewrite by cycle, new alert kinds (pending/uncategorized, goal, debt, recurring, cycle start, end-of-cycle summary), persisted notification settings, realtime push.
+
 ## 2026-12-14: Socket test page + game "4 Liên Tiếp"
 
 - `AppGateway` re-enabled on the HTTP port (was port 8000, commented out); `message` handler needs no login. Global `AuthGuard` now skips non-HTTP contexts.
 - New module `game-connect4` (doc `docs/ai/modules/game-connect4.md`): Socket.IO namespace `/connect4`, anonymous players (id + hashed secret), rooms, spectators, per-room chat in DB, leaderboard, 30 s reconnect grace.
-- Migration `1794000011000-CreateConnect4Tables` applied to local `defaultdb` only (test rows removed). **Not on production yet.**
+- Migration `1794000011000-CreateConnect4Tables` applied to local `defaultdb` (test rows removed) and production (2026-12-14).
 - FE: `/socket-test` and `/connect4?room=CODE` (menu "Công cụ"), `socket.io-client` added.
 - Verification: connect4 logic spec 5/5; socket end-to-end scripts against a temp server (register/restore/impersonation, create/join, auto start, spectator, turn checks, win, chat + history on rejoin, leaderboard, rematch, forfeit, reconnect grace) all passed; BE/FE tsc + ESLint clean; FE vite build OK. UI not checked in a browser.
 
@@ -105,3 +113,21 @@ Synchronize the production PostgreSQL database schema with TypeORM entity defini
 
 ## Next Steps
 - Verify frontend interaction with user profile and feedback submission.
+
+### 2026-12-16: Notification click → open exact place
+- FE bell builds the target from `type` + `metadata`: budget alert → category page with `?month&categoryId` (switches cycle, opens detail modal); credit card due → wallet page with `?walletId` (clears filters, scrolls, 3 s outline). Routes `financial/category` and `financial/wallet` got `validateSearch`; pages clear the query after handling.
+- Verified: FE tsc, eslint, prettier, vite build. Not opened in a browser.
+
+### 2026-12-16: Bank balance (SDC) mismatch notification
+- VietinBank adapter now returns `remainingBalance` (SDC). After a bank notification creates its PENDING transaction, `FinancialNotificationService.checkBankBalance` compares SDC with wallet balance + pending net; a gap ≥ 1 đ creates `balance_mismatch` (dedupe per wallet/day/gap). FE bell opens the wallet.
+- Migration `1794000012000-AddBalanceMismatchNotificationType` run on local only (not prod).
+- Verified: tsc, eslint, jest, integration script on local (match, two pendings, mismatch, dedupe, no SDC, after completing a pending); test data cleaned.
+- 2026-12-16: migration `1794000012000-AddBalanceMismatchNotificationType` also run on prod (`production`).
+
+### 2026-12-16: 7 new smart alerts
+- Split smart alerts into `financial-notification/alerts/*` (one class per kind) run by `FinancialSmartAlertsService`; `FinancialNotificationWriter` owns dedupe. Budget / credit card logic moved unchanged.
+- New: pending_transaction (>24 h), uncategorized_transaction (current cycle), goal (reached / ≤7 days / overdue), debt_due (≤3 days / overdue), recurring_due (today / tomorrow), cycle_suggestion (salary-like income vs cycle start), cycle_summary (first 7 days of a cycle).
+- `run-smart-alerts` response is now `{ created: {kind: n}, total, failed }`.
+- FE: new types; cycle summary opens category page at that month; "Áp dụng" button on cycle suggestion.
+- Migration `1794000013000-AddSmartAlertNotificationTypes` run on local only.
+- Verified: BE tsc, eslint, jest 87/87, integration script (10 checks) on local with temp account; FE tsc, eslint, build. Bell not opened in a browser.

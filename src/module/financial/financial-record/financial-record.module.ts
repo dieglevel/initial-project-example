@@ -6,6 +6,7 @@ import { FinancialRecordEntity } from "./_entities/financial-record.entity";
 import { FinancialWalletEntity } from "../financial-wallet/_entities/financial-wallet.entity";
 import { FinancialTransactionEntity } from "../financial-transaction/_entities/financial-transaction.entity";
 import { FinancialWalletModule } from "../financial-wallet/financial-wallet.module";
+import { FinancialNotificationModule } from "../financial-notification/financial-notification.module";
 
 import { VietinBankAdapter } from "./adapters/implement/vietinbank.adapter";
 import { VietcombankAdapter } from "./adapters/implement/vietcombank.adapter";
@@ -24,6 +25,7 @@ import { FinancialTransactionItemEntity } from "../financial-transaction/_entiti
       FinancialTransactionItemEntity,
     ]),
     FinancialWalletModule,
+    FinancialNotificationModule,
   ],
   controllers: [FinancialRecordController],
   providers: [

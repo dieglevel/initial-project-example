@@ -35,7 +35,8 @@ export class VietinBankAdapter implements IBankNotificationAdapter {
     );
 
     let amount = 0;
-    let remainingBalance = 0;
+    // SDC (số dư cuối sau giao dịch): undefined nếu thông báo không có
+    let remainingBalance: number | undefined;
     let type = FINANCIAL_TRANSACTION_TYPE.EXPENSE;
 
     if (remainingBalanceMatch && remainingBalanceMatch[1]) {
@@ -85,6 +86,7 @@ export class VietinBankAdapter implements IBankNotificationAdapter {
       type,
       description,
       merchant: "VietinBank iPay",
+      remainingBalance,
     };
   }
 

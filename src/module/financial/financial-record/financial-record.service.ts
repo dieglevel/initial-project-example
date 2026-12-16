@@ -14,6 +14,10 @@ import { BankAdapterService } from "./adapters/bank-adapter.service";
 import { FinancialWalletService } from "../financial-wallet/financial-wallet.service";
 import type { FinancialRecordDTO } from "./dto/record.dto";
 import { FinancialTransactionItemEntity } from "../financial-transaction/_entities/financial-transaction-item.entity";
+import {
+  BankBalanceCheckResult,
+  FinancialNotificationService,
+} from "../financial-notification/financial-notification.service";
 
 @Injectable()
 export class FinancialRecordService {
@@ -34,6 +38,7 @@ export class FinancialRecordService {
 
     private readonly bankAdapterService: BankAdapterService,
     private readonly financialWalletService: FinancialWalletService,
+    private readonly notificationService: FinancialNotificationService,
   ) {}
 
   async processIncomingRecord(
@@ -44,6 +49,7 @@ export class FinancialRecordService {
     message: string;
     record?: FinancialRecordEntity;
     transaction?: FinancialTransactionEntity;
+    balanceCheck?: BankBalanceCheckResult;
   }> {
     if (!apiKey) {
       throw new BadRequestException(
@@ -186,11 +192,19 @@ export class FinancialRecordService {
         `Successfully created pending transaction #${savedTransaction.id} with item for wallet #${wallet.id} from record #${savedRecord.id}`,
       );
 
+      const balanceCheck = await this.checkBankBalance(
+        wallet.id,
+        parsed.remainingBalance,
+        savedTransaction.id,
+        savedRecord.id,
+      );
+
       return {
         status: "SUCCESS",
         message: "Notification record received and pending transaction created",
         record: savedRecord,
         transaction: savedTransaction,
+        balanceCheck,
       };
     } catch (err: unknown) {
       // Unique constraint violation: record đã được xử lý bởi request song song
@@ -216,6 +230,41 @@ export class FinancialRecordService {
         };
       }
       throw err;
+    }
+  }
+
+  /**
+   * So số dư ngân hàng báo kèm thông báo (SDC) với số dư ví; lệch thì tạo
+   * notification. Lỗi ở đây chỉ ghi log: giao dịch đã lưu vẫn giữ nguyên.
+   */
+  private async checkBankBalance(
+    walletId: number,
+    bankBalance: number | undefined,
+    transactionId: number,
+    recordId: number,
+  ): Promise<BankBalanceCheckResult | undefined> {
+    if (bankBalance === undefined || !Number.isFinite(bankBalance)) {
+      return undefined;
+    }
+    try {
+      const result = await this.notificationService.checkBankBalance({
+        walletId,
+        bankBalance,
+        transactionId,
+        recordId,
+      });
+      if (result.status === "MISMATCH") {
+        this.logger.warn(
+          `Wallet #${walletId} balance mismatch: bank ${bankBalance}, expected ${result.expectedBalance} (record #${recordId})`,
+        );
+      }
+      return result;
+    } catch (err) {
+      this.logger.error(
+        `Balance check failed for wallet #${walletId} (record #${recordId})`,
+        err instanceof Error ? err.stack : String(err),
+      );
+      return undefined;
     }
   }
 

@@ -1,18 +1,28 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { FinancialNotificationService } from "./financial-notification.service";
+import { FinancialSmartAlertsService } from "./financial-smart-alerts.service";
 
 @Injectable()
 export class FinancialNotificationCron {
   private readonly logger = new Logger(FinancialNotificationCron.name);
 
   constructor(
-    private readonly financialNotificationService: FinancialNotificationService,
+    private readonly smartAlertsService: FinancialSmartAlertsService,
   ) {}
 
-  @Cron("0 8 * * *")
-  async runDailySmartAlerts() {
-    await this.financialNotificationService.runSmartAlertsForAllAccounts();
-    this.logger.log("Daily financial smart alerts executed.");
+  /**
+   * Mỗi giờ từ 07:00 tới 22:00 (giờ VN) — vượt ngân sách được báo trong ngày
+   * thay vì đợi sáng hôm sau. dedupeKey đảm bảo mỗi cảnh báo chỉ tạo một lần.
+   */
+  @Cron("0 7-22 * * *", { timeZone: "Asia/Ho_Chi_Minh" })
+  async runSmartAlerts() {
+    const result = await this.smartAlertsService.runForAllAccounts();
+    const created = Object.entries(result.created)
+      .filter(([, n]) => n > 0)
+      .map(([kind, n]) => `${kind} +${n}`)
+      .join(", ");
+    this.logger.log(
+      `Smart alerts: ${created || "nothing new"}, failed ${result.failed}`,
+    );
   }
 }

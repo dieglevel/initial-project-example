@@ -1,350 +1,223 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { BaseCrudService } from "@/common/service/base-crud.service";
+import { LessThan, Repository } from "typeorm";
+import type { JwtPayload } from "@/module/auth/payload.type";
 import { FinancialNotificationEntity } from "./_entities/financial-notification.entity";
-import { Repository } from "typeorm";
-import { FinancialCategoryEntity } from "../financial-category/_entities/financial-category.entity";
-import { FinancialWalletEntity } from "../financial-wallet/_entities/financial-wallet.entity";
-import { FinancialTransactionEntity } from "../financial-transaction/_entities/financial-transaction.entity";
 import {
   FINANCIAL_NOTIFICATION_LEVEL,
   FINANCIAL_NOTIFICATION_TYPE,
 } from "./financial-notification.enum";
-import { FINANCIAL_CATEGORY_TYPE } from "../financial-category/financial-category.enum";
-import { FINANCIAL_TRANSACTION_TYPE } from "../financial-transaction/financial-transaction.enum";
-import type { JwtPayload } from "@/module/auth/payload.type";
-import type { FinancialNotification_RunSmartAlerts_Response } from "./dto/run-smart-alerts.dto";
+import { FinancialNotificationWriter } from "./financial-notification.writer";
+import { money, todayVN } from "./notification.util";
+import { FinancialWalletEntity } from "../financial-wallet/_entities/financial-wallet.entity";
 import { FINANCIAL_WALLET_TYPE } from "../financial-wallet/financial-wallet.enum";
-import dayjs from "dayjs";
+import { FinancialTransactionEntity } from "../financial-transaction/_entities/financial-transaction.entity";
+import {
+  FINANCIAL_TRANSACTION_STATUS,
+  FINANCIAL_TRANSACTION_TYPE,
+} from "../financial-transaction/financial-transaction.enum";
+import type {
+  FinancialNotification_List_Request,
+  FinancialNotification_List_Response,
+} from "./dto/list.dto";
+
+/** Lệch dưới mức này (đ) coi như khớp: số tiền lưu decimal(10,2) */
+const BALANCE_TOLERANCE = 1;
+const DEFAULT_LIST_LIMIT = 20;
+const MAX_LIST_LIMIT = 50;
+
+export interface BankBalanceCheckInput {
+  walletId: number;
+  /** Số dư ngân hàng báo sau giao dịch (VietinBank: "SDC") */
+  bankBalance: number;
+  /** Giao dịch PENDING vừa tạo từ thông báo này: chỉ tính các giao dịch chờ có id ≤ nó */
+  transactionId?: number;
+  /** Bản ghi financial-record của thông báo, để lần lại khi cần */
+  recordId?: number;
+}
+
+export interface BankBalanceCheckResult {
+  status: "MATCHED" | "MISMATCH" | "SKIPPED";
+  /** Số dư app + giao dịch chờ xác nhận */
+  expectedBalance?: number;
+  /** bankBalance − expectedBalance */
+  difference?: number;
+  notified?: boolean;
+}
 
 @Injectable()
-export class FinancialNotificationService extends BaseCrudService<FinancialNotificationEntity> {
+export class FinancialNotificationService {
   constructor(
     @InjectRepository(FinancialNotificationEntity)
     private readonly notificationRepository: Repository<FinancialNotificationEntity>,
-
-    @InjectRepository(FinancialCategoryEntity)
-    private readonly categoryRepository: Repository<FinancialCategoryEntity>,
-
     @InjectRepository(FinancialWalletEntity)
     private readonly walletRepository: Repository<FinancialWalletEntity>,
-
     @InjectRepository(FinancialTransactionEntity)
     private readonly transactionRepository: Repository<FinancialTransactionEntity>,
-  ) {
-    super(notificationRepository);
+    private readonly writer: FinancialNotificationWriter,
+  ) {}
+
+  // ------------------------------------------------------------ inbox (user)
+
+  /** Thông báo mới nhất trước, phân trang bằng `beforeId`. */
+  async list(
+    query: FinancialNotification_List_Request,
+    user: JwtPayload,
+  ): Promise<FinancialNotification_List_Response> {
+    const limit = Math.min(
+      Math.max(Number(query.limit) || DEFAULT_LIST_LIMIT, 1),
+      MAX_LIST_LIMIT,
+    );
+    const items = await this.notificationRepository.find({
+      where: {
+        account: { id: user.sub },
+        ...(query.beforeId ? { id: LessThan(Number(query.beforeId)) } : {}),
+        ...(query.unreadOnly ? { isRead: false } : {}),
+      },
+      order: { id: "DESC" },
+      take: limit + 1,
+    });
+    return {
+      items: items.slice(0, limit),
+      hasMore: items.length > limit,
+      unreadCount: await this.countUnread(user),
+    };
   }
 
   async getUnread(user: JwtPayload): Promise<FinancialNotificationEntity[]> {
     return this.notificationRepository.find({
-      where: {
-        account: {
-          id: user.sub,
-        },
-        isRead: false,
-      },
-      order: {
-        createdAt: "DESC",
-      },
+      where: { account: { id: user.sub }, isRead: false },
+      order: { id: "DESC" },
+    });
+  }
+
+  countUnread(user: JwtPayload): Promise<number> {
+    return this.notificationRepository.count({
+      where: { account: { id: user.sub }, isRead: false },
     });
   }
 
   async markAsRead(id: number, user: JwtPayload): Promise<{ message: string }> {
-    const notification = await this.notificationRepository.findOne({
-      where: {
-        id,
-        account: {
-          id: user.sub,
-        },
-      },
-    });
-
-    if (!notification) {
-      throw new NotFoundException("Notification not found");
-    }
-
-    notification.isRead = true;
-    await this.notificationRepository.save(notification);
-
-    return {
-      message: "Notification marked as read",
-    };
-  }
-
-  async runSmartAlertsForAccount(
-    user: JwtPayload,
-  ): Promise<FinancialNotification_RunSmartAlerts_Response> {
-    return this.runSmartAlerts({ accountId: user.sub });
-  }
-
-  async runSmartAlertsForAllAccounts(): Promise<void> {
-    await this.runSmartAlerts({});
-  }
-
-  private async runSmartAlerts({
-    accountId,
-  }: {
-    accountId?: number;
-  }): Promise<FinancialNotification_RunSmartAlerts_Response> {
-    const budgetAlertsCreated = await this.createBudgetAlerts(accountId);
-    const creditCardAlertsCreated =
-      await this.createCreditCardDueAlerts(accountId);
-
-    return {
-      budgetAlertsCreated,
-      creditCardAlertsCreated,
-    };
-  }
-
-  private async createBudgetAlerts(accountId?: number): Promise<number> {
-    const now = dayjs();
-    const startOfMonth = now.startOf("month").format("YYYY-MM-DD");
-    const endOfMonth = now.endOf("month").format("YYYY-MM-DD");
-
-    const categories = await this.categoryRepository.find({
-      where: {
-        archived: false,
-        ...(accountId
-          ? {
-              account: {
-                id: accountId,
-              },
-            }
-          : {}),
-      },
-      relations: {
-        account: true,
-      },
-    });
-
-    const filteredCategories = categories.filter(
-      (category) =>
-        (!category.type || category.type === FINANCIAL_CATEGORY_TYPE.EXPENSE) &&
-        Number(category.monthlyBudget) > 0,
+    const result = await this.notificationRepository.update(
+      { id, account: { id: user.sub } },
+      { isRead: true },
     );
-
-    const spentRows = await this.transactionRepository
-      .createQueryBuilder("transaction")
-      .select("transaction.accountId", "accountId")
-      .addSelect("transaction.categoryId", "categoryId")
-      .addSelect("COALESCE(SUM(transaction.amount), 0)", "spent")
-      .where("transaction.transactionDate BETWEEN :start AND :end", {
-        start: startOfMonth,
-        end: endOfMonth,
-      })
-      .andWhere("transaction.type = :type", {
-        type: FINANCIAL_TRANSACTION_TYPE.EXPENSE,
-      })
-      .andWhere("transaction.categoryId IS NOT NULL")
-      .groupBy("transaction.accountId")
-      .addGroupBy("transaction.categoryId")
-      .getRawMany<{
-        accountId: string;
-        categoryId: string;
-        spent: string;
-      }>();
-
-    const spentMap = new Map<string, number>();
-
-    for (const row of spentRows) {
-      const key = `${row.accountId}:${row.categoryId}`;
-      spentMap.set(key, Number(row.spent ?? 0));
-    }
-
-    let createdCount = 0;
-    const monthKey = now.format("YYYY-MM");
-
-    for (const category of filteredCategories) {
-      const key = `${category.account.id}:${category.id}`;
-      const spentAmount = spentMap.get(key) ?? 0;
-      const budget = Number(category.monthlyBudget ?? 0);
-      const percentage = budget > 0 ? (spentAmount / budget) * 100 : 0;
-
-      let level: FINANCIAL_NOTIFICATION_LEVEL | null = null;
-      let thresholdLabel: "80" | "100" | null = null;
-
-      if (percentage >= 100) {
-        level = FINANCIAL_NOTIFICATION_LEVEL.CRITICAL;
-        thresholdLabel = "100";
-      } else if (percentage >= 80) {
-        level = FINANCIAL_NOTIFICATION_LEVEL.WARNING;
-        thresholdLabel = "80";
-      }
-
-      if (!level || !thresholdLabel) {
-        continue;
-      }
-
-      const dedupeKey = `BUDGET:${category.id}:${monthKey}:${thresholdLabel}`;
-
-      const created = await this.createNotificationIfAbsent({
-        accountId: category.account.id,
-        dedupeKey,
-        type: FINANCIAL_NOTIFICATION_TYPE.BUDGET_ALERT,
-        level,
-        title:
-          thresholdLabel === "100"
-            ? `Budget exceeded: ${category.name}`
-            : `Budget reached 80%: ${category.name}`,
-        message: `Spent ${spentAmount.toLocaleString()} / ${budget.toLocaleString()} in category ${category.name}.`,
-        metadata: {
-          categoryId: category.id,
-          spentAmount,
-          monthlyBudget: budget,
-          percentage: Number(percentage.toFixed(2)),
-          month: monthKey,
-        },
-      });
-
-      if (created) {
-        createdCount += 1;
-      }
-    }
-
-    return createdCount;
+    if (!result.affected) throw new NotFoundException("Notification not found");
+    return { message: "Notification marked as read" };
   }
 
-  private async createCreditCardDueAlerts(accountId?: number): Promise<number> {
-    const now = new Date();
-    const startOfToday = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      0,
-      0,
-      0,
-      0,
+  async markAllAsRead(user: JwtPayload): Promise<{ updated: number }> {
+    const result = await this.notificationRepository.update(
+      { account: { id: user.sub }, isRead: false },
+      { isRead: true },
     );
-
-    const wallets = await this.walletRepository.find({
-      where: {
-        type: FINANCIAL_WALLET_TYPE.CREDIT_CARD,
-        ...(accountId
-          ? {
-              account: {
-                id: accountId,
-              },
-            }
-          : {}),
-      },
-      relations: {
-        account: true,
-      },
-    });
-
-    let createdCount = 0;
-
-    for (const wallet of wallets) {
-      const dueDay = Number(wallet.dueDay ?? 0);
-      const currentDebt = Number(wallet.currentDebt ?? 0);
-
-      if (dueDay < 1 || dueDay > 31 || currentDebt <= 0) {
-        continue;
-      }
-
-      const dueDate = this.getNextDueDate(startOfToday, dueDay);
-      const diffDays = Math.floor(
-        (dueDate.getTime() - startOfToday.getTime()) / (24 * 60 * 60 * 1000),
-      );
-
-      if (diffDays < 0 || diffDays > 3) {
-        continue;
-      }
-
-      const dueDateKey = dueDate.toISOString().slice(0, 10);
-      const dedupeKey = `CC_DUE:${wallet.id}:${dueDateKey}`;
-
-      const created = await this.createNotificationIfAbsent({
-        accountId: wallet.account.id,
-        dedupeKey,
-        type: FINANCIAL_NOTIFICATION_TYPE.CREDIT_CARD_DUE,
-        level:
-          diffDays === 0
-            ? FINANCIAL_NOTIFICATION_LEVEL.CRITICAL
-            : FINANCIAL_NOTIFICATION_LEVEL.WARNING,
-        title:
-          diffDays === 0
-            ? `Credit card due today: ${wallet.name}`
-            : `Credit card due in ${diffDays} day(s): ${wallet.name}`,
-        message: `Current debt ${currentDebt.toLocaleString()} is due on ${dueDateKey}.`,
-        metadata: {
-          walletId: wallet.id,
-          dueDay,
-          dueDate: dueDateKey,
-          currentDebt,
-          daysUntilDue: diffDays,
-        },
-      });
-
-      if (created) {
-        createdCount += 1;
-      }
-    }
-
-    return createdCount;
+    return { updated: result.affected ?? 0 };
   }
 
-  private getNextDueDate(fromDate: Date, dueDay: number): Date {
-    const makeDate = (year: number, month: number) => {
-      const maxDay = new Date(year, month + 1, 0).getDate();
-      return new Date(year, month, Math.min(dueDay, maxDay), 0, 0, 0, 0);
-    };
-
-    const thisMonthDue = makeDate(fromDate.getFullYear(), fromDate.getMonth());
-
-    if (thisMonthDue >= fromDate) {
-      return thisMonthDue;
-    }
-
-    return makeDate(fromDate.getFullYear(), fromDate.getMonth() + 1);
-  }
-
-  private async createNotificationIfAbsent({
-    accountId,
-    type,
-    level,
-    title,
-    message,
-    metadata,
-    dedupeKey,
-  }: {
-    accountId: number;
-    type: FINANCIAL_NOTIFICATION_TYPE;
-    level: FINANCIAL_NOTIFICATION_LEVEL;
-    title: string;
-    message: string;
-    metadata?: Record<string, unknown>;
-    dedupeKey?: string;
-  }): Promise<boolean> {
-    if (dedupeKey) {
-      const existing = await this.notificationRepository.findOne({
-        where: {
-          dedupeKey,
-          account: {
-            id: accountId,
-          },
-        },
-      });
-
-      if (existing) {
-        return false;
-      }
-    }
-
-    const notification = this.notificationRepository.create({
-      title,
-      message,
-      type,
-      level,
-      dedupeKey,
-      metadata,
-      isRead: false,
-      account: {
-        id: accountId,
-      },
+  async remove(id: number, user: JwtPayload): Promise<boolean> {
+    // Xóa mềm: giữ dedupeKey để cron không tạo lại đúng thông báo vừa xóa
+    const result = await this.notificationRepository.softDelete({
+      id,
+      account: { id: user.sub },
     });
-
-    await this.notificationRepository.save(notification);
+    if (!result.affected) throw new NotFoundException("Notification not found");
     return true;
+  }
+
+  // ------------------------------------------------- bank balance (SDC) check
+
+  /**
+   * So số dư ngân hàng báo (SDC) với số dư ví trong app.
+   *
+   * Số dư ví chỉ đổi khi giao dịch COMPLETED, còn giao dịch tạo từ thông báo
+   * ngân hàng là PENDING, nên số dư dự kiến = số dư ví + các giao dịch PENDING
+   * của ví (tới giao dịch của thông báo này). Lệch thì tạo thông báo; cùng một
+   * mức lệch chỉ báo một lần mỗi ngày.
+   */
+  async checkBankBalance(
+    input: BankBalanceCheckInput,
+  ): Promise<BankBalanceCheckResult> {
+    const wallet = await this.walletRepository.findOne({
+      where: { id: input.walletId },
+      relations: { account: true },
+    });
+    // Thẻ tín dụng theo dõi dư nợ, không so với số dư tài khoản
+    if (!wallet?.account || wallet.type === FINANCIAL_WALLET_TYPE.CREDIT_CARD) {
+      return { status: "SKIPPED" };
+    }
+
+    const pendingQuery = this.transactionRepository
+      .createQueryBuilder("transaction")
+      .select(
+        `COALESCE(SUM(CASE
+          WHEN transaction.type IN (:...plusTypes) THEN transaction.amount
+          WHEN transaction.type IN (:...minusTypes) THEN -transaction.amount
+          ELSE 0 END), 0)`,
+        "net",
+      )
+      .addSelect("COUNT(*)", "count")
+      .where("transaction.walletId = :walletId", { walletId: wallet.id })
+      .andWhere("transaction.status = :pending", {
+        pending: FINANCIAL_TRANSACTION_STATUS.PENDING,
+      })
+      .setParameters({
+        // Giống cách cộng/trừ số dư khi giao dịch chuyển sang COMPLETED
+        plusTypes: [
+          FINANCIAL_TRANSACTION_TYPE.INCOME,
+          FINANCIAL_TRANSACTION_TYPE.REFUND,
+          FINANCIAL_TRANSACTION_TYPE.ADJUSTMENT,
+        ],
+        minusTypes: [
+          FINANCIAL_TRANSACTION_TYPE.EXPENSE,
+          FINANCIAL_TRANSACTION_TYPE.TRANSFER,
+        ],
+      });
+    if (input.transactionId) {
+      pendingQuery.andWhere("transaction.id <= :upToId", {
+        upToId: input.transactionId,
+      });
+    }
+    const pending = await pendingQuery.getRawOne<{
+      net: string;
+      count: string;
+    }>();
+
+    const appBalance = Number(wallet.balance);
+    const pendingNet = Number(pending?.net ?? 0);
+    const pendingCount = Number(pending?.count ?? 0);
+    const expectedBalance = appBalance + pendingNet;
+    const difference = input.bankBalance - expectedBalance;
+
+    if (Math.abs(difference) < BALANCE_TOLERANCE) {
+      return { status: "MATCHED", expectedBalance, difference: 0 };
+    }
+
+    const sign = difference > 0 ? "+" : "−";
+    const pendingNote =
+      pendingCount > 0
+        ? ` (gồm ${pendingCount} giao dịch chờ xác nhận ${pendingNet >= 0 ? "+" : "−"}${money(Math.abs(pendingNet))})`
+        : "";
+    const notified = await this.writer.createIfAbsent({
+      accountId: wallet.account.id,
+      dedupeKey: `BALANCE:${wallet.id}:${todayVN()}:${Math.round(difference)}`,
+      type: FINANCIAL_NOTIFICATION_TYPE.BALANCE_MISMATCH,
+      level: FINANCIAL_NOTIFICATION_LEVEL.WARNING,
+      title: `Số dư ví ${wallet.name} lệch ${sign}${money(Math.abs(difference))} so với ngân hàng`,
+      message: `Ngân hàng báo ${money(input.bankBalance)}, app tính ${money(expectedBalance)}${pendingNote}.`,
+      metadata: {
+        link: "/financial/wallet",
+        walletId: wallet.id,
+        bankBalance: input.bankBalance,
+        appBalance,
+        pendingAmount: pendingNet,
+        pendingCount,
+        expectedBalance,
+        difference,
+        transactionId: input.transactionId ?? null,
+        recordId: input.recordId ?? null,
+      },
+    });
+
+    return { status: "MISMATCH", expectedBalance, difference, notified };
   }
 }
