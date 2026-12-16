@@ -1,49 +1,86 @@
-import { Controller, HttpCode, Post } from "@nestjs/common";
-import { ApiBearerAuth } from "@nestjs/swagger";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Post,
+} from "@nestjs/common";
+import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { ApiBaseResponse } from "@/common/decorator/api-swagger/api-base-response.decorator";
-import { CreateGenericController } from "@/common/controller/base-crud.controller";
-import { FinancialRecurringEntity } from "./_entities/financial-recurring.entity";
-import {
-  FinancialRecurring_Create_Request,
-  FinancialRecurring_Create_Response,
-} from "./dto/create.dto";
-import {
-  FinancialRecurring_Update_Request,
-  FinancialRecurring_Update_Response,
-} from "./dto/update.dto";
-import { FinancialRecurring_GetAll_Response } from "./dto/get-all.dto";
-import { FinancialRecurring_Paging_Response } from "./dto/paging.dto";
-import { FinancialRecurring_Delete_Response } from "./dto/delete.dto";
-import { FinancialRecurringService } from "./financial-recurring.service";
-import { FinancialRecurring_RunDue_Response } from "./dto/run-due.dto";
 import { CurrentUser } from "@/module/auth/decorator/current-user.decorator";
 import type { JwtPayload } from "@/module/auth/payload.type";
+import { FinancialRecurringEntity } from "./_entities/financial-recurring.entity";
+import { FinancialRecurringService } from "./financial-recurring.service";
+import { FinancialRecurring_RunDue_Response } from "./dto/run-due.dto";
+import {
+  FinancialRecurring_Create_Request,
+  FinancialRecurring_DeleteMany_Request,
+  FinancialRecurring_DeleteMany_Response,
+  FinancialRecurring_Update_Request,
+} from "./dto/upsert.dto";
 
-@Controller("financial-recurring")
+/**
+ * Không dùng CreateGenericController: `/paging`, `/update/:id`, `/delete/:id`
+ * của nó không giới hạn theo tài khoản. Mọi route ở đây chỉ chạm quy tắc của
+ * người đang đăng nhập.
+ */
+@ApiTags("Financial Recurring")
 @ApiBearerAuth("access-token")
-export class FinancialRecurringController extends CreateGenericController({
-  entity: FinancialRecurringEntity,
-  dto: {
-    create: FinancialRecurring_Create_Request,
-    update: FinancialRecurring_Update_Request,
-  },
-  responses: {
-    getAll: FinancialRecurring_GetAll_Response,
-    create: FinancialRecurring_Create_Response,
-    paging: FinancialRecurring_Paging_Response,
-    update: FinancialRecurring_Update_Response,
-    delete: FinancialRecurring_Delete_Response,
-  },
-  excludeSearch: [],
-}) {
-  constructor(private readonly recurringService: FinancialRecurringService) {
-    super(recurringService);
+@Controller("financial-recurring")
+export class FinancialRecurringController {
+  constructor(private readonly recurringService: FinancialRecurringService) {}
+
+  @Get("/all")
+  @ApiBaseResponse(FinancialRecurringEntity, { isArray: true })
+  list(@CurrentUser() user: JwtPayload) {
+    return this.recurringService.list(user);
+  }
+
+  @Post("/create")
+  @ApiBaseResponse(FinancialRecurringEntity)
+  create(
+    @Body() body: FinancialRecurring_Create_Request,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.recurringService.create(body, user);
+  }
+
+  @Post("/update/:id")
+  @HttpCode(200)
+  @ApiBaseResponse(FinancialRecurringEntity)
+  update(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() body: FinancialRecurring_Update_Request,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.recurringService.update(id, body, user);
+  }
+
+  @Delete("/delete/:id")
+  delete(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.recurringService.remove(id, user);
+  }
+
+  @Post("/delete-many")
+  @HttpCode(200)
+  @ApiBaseResponse(FinancialRecurring_DeleteMany_Response)
+  deleteMany(
+    @Body() body: FinancialRecurring_DeleteMany_Request,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.recurringService.removeMany(body.ids, user);
   }
 
   @Post("/run-due")
   @HttpCode(200)
   @ApiBaseResponse(FinancialRecurring_RunDue_Response)
-  async runDue(@CurrentUser() user: JwtPayload) {
+  runDue(@CurrentUser() user: JwtPayload) {
     return this.recurringService.runDueForAccount(user);
   }
 }

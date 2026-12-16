@@ -33,6 +33,7 @@ export class PendingTransactionAlert implements SmartAlert {
   constructor(
     @InjectRepository(FinancialTransactionEntity)
     private readonly transactionRepository: Repository<FinancialTransactionEntity>,
+    private readonly cycleService: FinancialCycleService,
     private readonly writer: FinancialNotificationWriter,
   ) {}
 
@@ -62,6 +63,11 @@ export class PendingTransactionAlert implements SmartAlert {
     const count = Number(row?.count ?? 0);
     if (count === 0 || !row?.newestId) return 0;
 
+    // Kỳ chứa giao dịch chờ cũ nhất: FE mở trang Giao dịch ở kỳ này
+    const month = row.oldestDate
+      ? (await this.cycleService.getCurrent(accountId, row.oldestDate)).month
+      : null;
+
     const ok = await this.writer.createIfAbsent({
       accountId,
       dedupeKey: `PENDING:${row.newestId}`,
@@ -72,6 +78,7 @@ export class PendingTransactionAlert implements SmartAlert {
       metadata: {
         link: "/financial/transaction",
         status: FINANCIAL_TRANSACTION_STATUS.PENDING,
+        month,
         count,
         total: Number(row.total),
         oldestDate: row.oldestDate,

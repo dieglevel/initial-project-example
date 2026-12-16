@@ -131,3 +131,19 @@ Synchronize the production PostgreSQL database schema with TypeORM entity defini
 - FE: new types; cycle summary opens category page at that month; "Áp dụng" button on cycle suggestion.
 - Migration `1794000013000-AddSmartAlertNotificationTypes` run on local only.
 - Verified: BE tsc, eslint, jest 87/87, integration script (10 checks) on local with temp account; FE tsc, eslint, build. Bell not opened in a browser.
+- 2026-12-16: migration `1794000013000-AddSmartAlertNotificationTypes` also run on prod (`production`).
+
+### 2026-12-16: Notification bell UI redesign (FE)
+- `notification-bell/index.tsx` + new `index.css` (colors from antd tokens via `--nb-*` vars): header with "N mới", Tất cả / Chưa đọc tabs (server `unreadOnly`), groups Hôm nay / Hôm qua / Trước đó, icon per type tinted by level, relative time, unread dot, 2-line clamp, delete button on hover (always on touch).
+- Verified: FE tsc, eslint, prettier, build; static mock of the CSS screenshotted in headless Chromium (dark). Real app not opened.
+
+### 2026-12-16: Notification click → exact place for the remaining types
+- BE: `GET /financial-transaction/get?uncategorized=true` (EXPENSE with an item lacking category); pending alert metadata gains `month` (cycle of oldest stale pending).
+- FE: transaction route `?month&status&uncategorized` (+ clickable "Chưa phân loại" card), goal `?goalId` (detail modal + flash), debt `?debtId` (history modal), setting `?section=cycles` (scroll + flash). Shared `flashElement` helper.
+- Recurring page is still mock data, so recurring_due only opens the page.
+- Verified: BE tsc, eslint, jest, uncategorized filter vs SQL count on local (34/34); FE tsc, eslint, build. Not clicked through in a browser.
+
+### 2026-12-16: Recurring page wired to the API
+- BE: recurring controller no longer extends CreateGenericController (unscoped update/delete). Owner-scoped `all/create/update/delete/delete-many/run-due`, validated DTOs (`dto/upsert.dto.ts`), wallet/category ownership + category type check. `processDue` now uses `transactionType` for INCOME/EXPENSE and also advances manual (non auto-create) rules.
+- FE: `api/financial/recurring/*`; page, form (real wallets + category tree, suggested first run), summary (monthly equivalents), toggle/delete/delete-many/run-due; `?recurringId` opens detail from notifications.
+- Verified: BE tsc, eslint, jest 87/87, integration script (19 checks) on local; FE tsc, eslint, build. UI not opened in a browser. No migration.

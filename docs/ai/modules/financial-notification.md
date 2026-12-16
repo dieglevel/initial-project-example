@@ -63,15 +63,20 @@ Known limits: bank notifications processed out of order, or a pending transactio
 - `budget_alert` → `/financial/category?month=YYYY-MM&categoryId=N`: the page switches to that cycle and opens the category detail modal.
 - `credit_card_due` and `balance_mismatch` → `/financial/wallet?walletId=N`: the page clears filters, scrolls to the wallet card and outlines it for 3 s.
 - `cycle_summary` → `/financial/category?month=YYYY-MM` (that cycle).
-- `cycle_suggestion` → settings; the item also has an "Áp dụng" button that calls `PUT financial-cycle/:month` with `suggestedStartDate`, then marks it read.
-- Others open `metadata.link` (transaction, goal, debt, recurring pages) without highlighting.
-Both pages clear the query after handling it, so closing the modal does not reopen it.
+- `pending_transaction` → `/financial/transaction?month=YYYY-MM&status=PENDING` (cycle of the oldest stale pending, PENDING tab).
+- `uncategorized_transaction` → `/financial/transaction?month=YYYY-MM&uncategorized=true` (server filter `uncategorized=true` on `GET /financial-transaction/get`; the "Chưa phân loại" summary card toggles it too).
+- `goal` → `/financial/goal?goalId=N`: clears filters, opens the goal detail modal, flashes the card.
+- `debt_due` → `/financial/debt?debtId=N`: opens the debt history modal.
+- `cycle_suggestion` → `/financial/setting?section=cycles`: scrolls to and flashes the cycles card; the item also has an "Áp dụng" button (`PUT financial-cycle/:month` with `suggestedStartDate`).
+- `recurring_due` → `/financial/recurring?recurringId=N`: opens the rule detail.
+Flash helper: `shared/utils/helper/flash-element.ts` + `.focus-flash` in `App.css`.
+Every target page clears the query after handling it, so closing the modal does not reopen it.
 
 Fields of a notification: `id, title, message, type (see table above, plus balance_mismatch and system), level (info|warning|critical), isRead, metadata (jsonb), dedupeKey, createdAt/updatedAt/deletedAt, account`.
 - `budget_alert` metadata: `link, categoryId, month, spent, budget, percentage`; dedupeKey `BUDGET:{categoryId}:{month}:{80|100}`.
 - `balance_mismatch` metadata: `link, walletId, bankBalance, appBalance, pendingAmount, pendingCount, expectedBalance, difference, transactionId, recordId`; dedupeKey `BALANCE:{walletId}:{YYYY-MM-DD VN}:{round(difference)}` (same gap reported once per day).
 - `credit_card_due` metadata: `link, walletId, dueDate, currentDebt, daysUntilDue`.
-- `pending_transaction`: `link, status, count, total, oldestDate, newestId`.
+- `pending_transaction`: `link, status, month, count, total, oldestDate, newestId`.
 - `uncategorized_transaction`: `link, uncategorized, month, startDate, endDate, count, total, newestItemId`.
 - `goal`: `link, kind, goalId, currentAmount, targetAmount, deadline, daysLeft`.
 - `debt_due`: `link, debtId, direction, outstandingAmount, dueDate, daysUntilDue`.

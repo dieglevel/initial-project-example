@@ -549,6 +549,19 @@ export class FinancialTransactionService extends BaseCrudService<FinancialTransa
       queryBuilder.andWhere("transaction.walletId = :walletId", { walletId });
     }
 
+    if (query.uncategorized) {
+      queryBuilder
+        .andWhere("transaction.type = :uncategorizedType", {
+          uncategorizedType: FINANCIAL_TRANSACTION_TYPE.EXPENSE,
+        })
+        .andWhere(
+          `EXISTS (SELECT 1 FROM "financial-transaction-item" uncategorizedItem
+            WHERE uncategorizedItem."transactionId" = transaction.id
+              AND uncategorizedItem."categoryId" IS NULL
+              AND uncategorizedItem."deletedAt" IS NULL)`,
+        );
+    }
+
     if (minAmount !== undefined) {
       queryBuilder.andWhere("transaction.amount >= :minAmount", { minAmount });
     }

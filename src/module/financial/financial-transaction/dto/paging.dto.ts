@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
-import { Type } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
@@ -62,6 +63,15 @@ export class FinancialTransaction_GetAll_Request {
   @IsEnum(FINANCIAL_TRANSACTION_STATUS)
   @IsOptional()
   status?: FINANCIAL_TRANSACTION_STATUS;
+
+  @ApiPropertyOptional({
+    description:
+      "Chỉ khoản chi có ít nhất một dòng chưa gắn danh mục (giống thông báo uncategorized)",
+  })
+  @Transform(({ value }) => value === true || value === "true")
+  @IsBoolean()
+  @IsOptional()
+  uncategorized?: boolean;
 
   @ApiPropertyOptional({ description: "Lọc theo ID ví" })
   @Type(() => Number)

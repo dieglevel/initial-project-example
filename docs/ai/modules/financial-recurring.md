@@ -1,80 +1,64 @@
 # Module: Financial Recurring
 
 ## Purpose
-Automates recurring income and expense transactions (e.g., subscriptions, rent, salary, loan payments) using configurable schedules, supporting both automated transaction creation and reminder-only modes.
+Recurring income and expense rules (salary, rent, subscriptions, ...): either create the transaction automatically when due, or only remind.
 
 ## Responsibilities and Boundaries
-- CRUD management for recurring schedules (`FinancialRecurringEntity`).
-- Periodic background execution via `FinancialRecurringCron` every hour.
-- Automated creation of ledger transactions (`FinancialTransactionEntity`) or notifications when due.
-- Manual ad-hoc execution trigger via `POST /financial-recurring/run-due`.
-- Advancing next execution timestamp (`nextRunAt`) based on interval and frequency.
+- Owner-scoped CRUD of recurring rules (`FinancialRecurringEntity`).
+- Hourly cron (`FinancialRecurringCron`) and manual `POST /run-due` process rules whose `nextRunAt` has passed.
+- Advancing `nextRunAt` by frequency, from the previous `nextRunAt` (no drift).
+- Reminders before the run date are NOT sent here: `financial-notification` creates `recurring_due` notifications (today / tomorrow).
+
+## Endpoints (all scoped to the current user)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/financial-recurring/all` | rules with `wallet` and `category`, `nextRunAt` ASC |
+| POST | `/financial-recurring/create` | `FinancialRecurring_Create_Request` |
+| POST | `/financial-recurring/update/:id` | partial; 404 for another account's rule |
+| DELETE | `/financial-recurring/delete/:id` | soft delete; 404 if not own |
+| POST | `/financial-recurring/delete-many` | `{ ids }` (1–200) → `{ deleted }`, only own rows |
+| POST | `/financial-recurring/run-due` | `{ totalDueRules, createdTransactions, reminderRules, failedRules }` |
+
+The controller no longer extends `CreateGenericController` (its `/paging`, `/update/:id`, `/delete/:id` were not scoped by account).
 
 ## Source Map
 ```
 src/module/financial/financial-recurring/
-├── financial-recurring.controller.ts     # Controller extending CreateGenericController
-├── financial-recurring.service.ts        # Execution engine & rule scheduling
-├── financial-recurring.module.ts         # Module definition
-├── financial-recurring.enum.ts           # FREQUENCY, TYPE
-├── financial-recurring.cron.ts           # Hourly cron schedule (EVERY_HOUR)
-├── _entities/
-│   └── financial-recurring.entity.ts     # TypeORM entity
-└── dto/
-    ├── create.dto.ts
-    ├── update.dto.ts
-    ├── get-all.dto.ts
-    ├── paging.dto.ts
-    ├── delete.dto.ts
-    └── run-due.dto.ts
+├── financial-recurring.controller.ts     # owner-scoped routes above
+├── financial-recurring.service.ts        # CRUD + processDue + computeNextRunAt
+├── financial-recurring.module.ts
+├── financial-recurring.enum.ts           # FREQUENCY (monthly|weekly|every_n_days), TYPE (salary|rent|subscription|other)
+├── financial-recurring.cron.ts           # EVERY_HOUR
+├── _entities/financial-recurring.entity.ts
+└── dto/ upsert.dto.ts (create/update/delete-many), run-due.dto.ts
 ```
 
-## Main Components
-- **`FinancialRecurringEntity`**: Stores schedule details (frequency, nextRunAt, lastRunAt, amount, walletId, categoryId, reminderOnly, isAutoCreate).
-- **`FinancialRecurringCron`**: Hourly background scheduler executing `runDueForAllAccounts()`.
-- **`FinancialRecurringService`**: Evaluates due rules, generates transactions, creates notifications, and updates `nextRunAt`.
-- **`FinancialRecurringController`**: Standard generic CRUD plus `POST /run-due`.
+## Business Rules
+- Create/update validation: `name`, `frequency`, `transactionType` (`income|expense`), `amount ≥ 1`, `walletId`, `nextRunAt` (ISO) required; `dayOfMonth` (1–31) required for monthly, `intervalDays` (1–365) for every_n_days. Fields that do not apply to the frequency are stored as null.
+- The wallet and the category must belong to the account; the category type must match (`INCOME` for income rules, `EXPENSE` for expense rules; untyped categories allowed).
+- `processDue` takes every ACTIVE rule with `nextRunAt <= now`:
+  - auto (`isAutoCreate && !reminderOnly`): creates a COMPLETED transaction via `createAutomatedTransaction`, type from `transactionType` (before 2026-12-16 only `recurringType = salary` became INCOME), then advances;
+  - reminder-only or manual: only advances `nextRunAt` (counted as `reminderRules`).
+- Monthly: next month on `dayOfMonth`, clamped to the month length. Weekly: +7 days. Every N days: +N.
+- A rule whose `nextRunAt` is far in the past is caught up one step per run (one transaction per hourly run until it is in the future).
 
-## Business and Data Flows
-1. User defines recurring rule: specifies frequency (`DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`, `CUSTOM`), amount, wallet, and category.
-2. Hourly cron triggers `runDueForAllAccounts()`.
-3. If `isAutoCreate = true`:
-   - Creates a new `FinancialTransactionEntity`.
-   - Adjusts the associated wallet balance.
-4. If `reminderOnly = true`:
-   - Creates an alert in `FinancialNotificationEntity`.
-5. Updates `lastRunAt = now()` and calculates new `nextRunAt`.
-
-## Data Model and Relationships
-- Belongs to `AccountEntity` via `accountId` (onDelete: CASCADE).
-- References `FinancialWalletEntity` via `walletId` (onDelete: CASCADE).
-- References `FinancialCategoryEntity` via `categoryId` (onDelete: SET NULL).
-
-## Dependencies and Integrations
-- **Core**: `BaseEntity`, `BaseCrudService`, `CreateGenericController`.
-- **Domain**: `FinancialTransactionModule`, `FinancialWalletModule`, `FinancialNotificationModule`, `AccountModule`.
-
-## Existing Patterns and Conventions
-- Uses `CronExpression.EVERY_HOUR` from `@nestjs/schedule`.
-- Extends `BaseCrudService` for common querying and validation.
-
-## Extension Guide
-- To support end-of-series dates or execution limits, add `endDate` or `remainingExecutions` fields to `FinancialRecurringEntity`.
+## FE
+`src/shared/pages/financial/recurring` (route `/financial/recurring?recurringId=N` opens that rule's detail, used by `recurring_due` notifications). API in `src/shared/api/financial/recurring/*`. The form loads real wallets and the category tree (`useGetFinance_Category_Options`, own query key), filters categories by income/expense, and suggests the first run (next `dayOfMonth` at 07:00, otherwise tomorrow 07:00) until the user picks a date. Summary cards show monthly equivalents (weekly × 52/12, every N days × 30/N).
 
 ## Constraints and Common Pitfalls
-- Execution must be idempotent to avoid creating duplicate transactions if a cron run overlaps or retries.
-- Always check that the target wallet still exists before inserting transactions.
+- Execution is not idempotent per period: overlapping manual `run-due` and cron runs could create a transaction twice for the same rule.
+- Wallet deletion cascades to its rules.
 
 ## Tests and Verification
-- Run `pnpm run test` for unit tests.
-- Run `pnpm run build` to verify schedules and types.
+- `pnpm run test`, `pnpm run build`.
+- 2026-12-16: integration script on local with two temporary accounts (DTO validation, ownership checks, toggle, run due with auto/income/reminder/manual rules, delete-many isolation); data removed.
 
 ## Documentation Status
 - Status: Verified
-- Last Verified: 2026-10-16
+- Last Verified: 2026-12-16
 - Source Paths:
   - `src/module/financial/financial-recurring/financial-recurring.controller.ts`
   - `src/module/financial/financial-recurring/financial-recurring.service.ts`
-  - `src/module/financial/financial-recurring/financial-recurring.cron.ts`
+  - `src/module/financial/financial-recurring/dto/upsert.dto.ts`
   - `src/module/financial/financial-recurring/_entities/financial-recurring.entity.ts`
-- Known Gaps: None.
+- Known Gaps: no idempotency key per run period.
