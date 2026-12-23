@@ -636,6 +636,8 @@ export class FinancialTransactionService extends BaseCrudService<FinancialTransa
     originalTransactionId,
     date,
     status,
+    recurring,
+    manager: outerManager,
   }: {
     accountId: number;
     walletId: number;
@@ -650,8 +652,12 @@ export class FinancialTransactionService extends BaseCrudService<FinancialTransa
     originalTransactionId?: number;
     date?: Date;
     status?: FINANCIAL_TRANSACTION_STATUS;
+    /** Giao dịch sinh từ quy tắc định kỳ: (recurringId, runAt) là unique. */
+    recurring?: { id: number; runAt: Date };
+    /** Chạy trong transaction của bên gọi (vd. đang khoá quy tắc định kỳ). */
+    manager?: EntityManager;
   }): Promise<FinancialTransactionEntity> {
-    return this.dataSource.transaction(async (manager) => {
+    const run = async (manager: EntityManager) => {
       const wallet = await manager.findOne(FinancialWalletEntity, {
         where: { id: walletId },
         lock: { mode: "pessimistic_write" },
@@ -703,6 +709,9 @@ export class FinancialTransactionService extends BaseCrudService<FinancialTransa
             }
           : {}),
         transactionDate: this.toDateOnly(date),
+        ...(recurring
+          ? { recurringId: recurring.id, recurringRunAt: recurring.runAt }
+          : {}),
         createdAt: new Date(),
         account: {
           id: accountId,
@@ -725,7 +734,8 @@ export class FinancialTransactionService extends BaseCrudService<FinancialTransa
       }
 
       return savedTransaction;
-    });
+    };
+    return outerManager ? run(outerManager) : this.dataSource.transaction(run);
   }
 
   private toDateOnly(value?: Date | string): string {

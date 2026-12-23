@@ -17,7 +17,7 @@ Recurring income and expense rules (salary, rent, subscriptions, ...): either cr
 | POST | `/financial-recurring/update/:id` | partial; 404 for another account's rule |
 | DELETE | `/financial-recurring/delete/:id` | soft delete; 404 if not own |
 | POST | `/financial-recurring/delete-many` | `{ ids }` (1–200) → `{ deleted }`, only own rows |
-| POST | `/financial-recurring/run-due` | `{ totalDueRules, createdTransactions, reminderRules, failedRules }` |
+| POST | `/financial-recurring/run-due` | `{ totalDueRules, createdTransactions, reminderRules, skippedRules, failedRules }` |
 
 The controller no longer extends `CreateGenericController` (its `/paging`, `/update/:id`, `/delete/:id` were not scoped by account).
 
@@ -46,12 +46,17 @@ src/module/financial/financial-recurring/
 `src/shared/pages/financial/recurring` (route `/financial/recurring?recurringId=N` opens that rule's detail, used by `recurring_due` notifications). API in `src/shared/api/financial/recurring/*`. The form loads real wallets and the category tree (`useGetFinance_Category_Options`, own query key), filters categories by income/expense, and suggests the first run (next `dayOfMonth` at 07:00, otherwise tomorrow 07:00) until the user picks a date. Summary cards show monthly equivalents (weekly × 52/12, every N days × 30/N).
 
 ## Constraints and Common Pitfalls
-- Execution is not idempotent per period: overlapping manual `run-due` and cron runs could create a transaction twice for the same rule.
+- No duplicate runs (cron vs manual `run-due`, or several instances):
+  - each rule runs in its own DB transaction that locks the rule row `FOR UPDATE SKIP LOCKED`, re-reads it and skips (`skippedRules`) if it is locked, inactive, deleted, or its `nextRunAt` moved since the list was read;
+  - transaction, item, wallet balance and the new `nextRunAt` commit together (`createAutomatedTransaction` accepts the caller's `manager`);
+  - backstop: generated transactions carry `recurringId` + `recurringRunAt` (the period's `nextRunAt`), unique index `UQ_financial-transaction_recurring_run` (where `recurringId` is not null). A violation (e.g. `nextRunAt` edited back to a period that already ran) creates nothing and only advances the schedule.
+  - Migration `1794000014000-AddRecurringRunToTransaction`.
 - Wallet deletion cascades to its rules.
 
 ## Tests and Verification
 - `pnpm run test`, `pnpm run build`.
 - 2026-12-16: integration script on local with two temporary accounts (DTO validation, ownership checks, toggle, run due with auto/income/reminder/manual rules, delete-many isolation); data removed.
+- 2026-12-16: duplicate-run script on local (6 concurrent run-due → 1 transaction, wallet debited once, each rule advanced one period; period edited back → nothing created; unique index rejects a manual duplicate); data removed.
 
 ## Documentation Status
 - Status: Verified
@@ -61,4 +66,4 @@ src/module/financial/financial-recurring/
   - `src/module/financial/financial-recurring/financial-recurring.service.ts`
   - `src/module/financial/financial-recurring/dto/upsert.dto.ts`
   - `src/module/financial/financial-recurring/_entities/financial-recurring.entity.ts`
-- Known Gaps: no idempotency key per run period.
+- Known Gaps: a rule far in the past catches up one period per run (hourly).

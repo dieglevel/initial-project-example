@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { In, LessThanOrEqual, Repository } from "typeorm";
+import { DataSource, In, LessThanOrEqual, Repository } from "typeorm";
 import dayjs from "dayjs";
 import type { JwtPayload } from "@/module/auth/payload.type";
 import { FinancialRecurringEntity } from "./_entities/financial-recurring.entity";
@@ -37,6 +37,7 @@ export class FinancialRecurringService {
     @InjectRepository(FinancialCategoryEntity)
     private readonly categoryRepository: Repository<FinancialCategoryEntity>,
     private readonly transactionService: FinancialTransactionService,
+    private readonly dataSource: DataSource,
   ) {}
 
   // ------------------------------------------------------------------ CRUD
@@ -223,6 +224,18 @@ export class FinancialRecurringService {
     return this.processDue({});
   }
 
+  /**
+   * Chạy các quy tắc đến hạn, chống chạy trùng giữa cron và nút "Chạy khoản
+   * đến hạn" (và giữa nhiều instance):
+   * 1. Mỗi quy tắc xử lý trong một DB transaction, khoá dòng quy tắc
+   *    `FOR UPDATE SKIP LOCKED`; lượt chạy khác đang giữ khoá thì bỏ qua.
+   * 2. Sau khi có khoá, đọc lại: quy tắc phải còn bật, chưa xoá và `nextRunAt`
+   *    vẫn đúng kỳ đã thấy; nếu đã bị dời (lượt khác vừa chạy xong) thì bỏ qua.
+   * 3. Giao dịch, item và việc dời `nextRunAt` commit cùng nhau: lỗi giữa chừng
+   *    thì không có gì được ghi, lần sau chạy lại đúng kỳ đó.
+   * 4. Chốt chặn cuối ở DB: unique (recurringId, recurringRunAt) trên giao
+   *    dịch, nên một kỳ không thể sinh hai giao dịch.
+   */
   private async processDue({
     accountId,
   }: {
@@ -231,80 +244,124 @@ export class FinancialRecurringService {
     const now = new Date();
 
     const dueRules = await this.recurringRepository.find({
+      select: { id: true, nextRunAt: true, account: { id: true } },
+      relations: { account: true },
       where: {
         isActive: true,
         nextRunAt: LessThanOrEqual(now),
-        ...(accountId
-          ? {
-              account: {
-                id: accountId,
-              },
-            }
-          : {}),
+        ...(accountId ? { account: { id: accountId } } : {}),
       },
-      relations: {
-        account: true,
-      },
-      order: {
-        nextRunAt: "ASC",
-      },
+      order: { nextRunAt: "ASC" },
     });
 
-    let createdTransactions = 0;
-    let reminderRules = 0;
-    let failedRules = 0;
+    const result: FinancialRecurring_RunDue_Response = {
+      totalDueRules: dueRules.length,
+      createdTransactions: 0,
+      reminderRules: 0,
+      skippedRules: 0,
+      failedRules: 0,
+    };
 
-    for (const rule of dueRules) {
+    for (const due of dueRules) {
       try {
-        if (rule.reminderOnly || !rule.isAutoCreate) {
-          // Chỉ nhắc / tạo thủ công: không tạo giao dịch, chỉ dời sang lần sau
-          // (thông báo recurring_due đã nhắc trước đó)
-          reminderRules += 1;
-        } else {
-          const transactionType =
-            rule.transactionType === "income"
-              ? FINANCIAL_TRANSACTION_TYPE.INCOME
-              : FINANCIAL_TRANSACTION_TYPE.EXPENSE;
-
-          await this.transactionService.createAutomatedTransaction({
-            accountId: rule.account.id,
-            walletId: rule.walletId,
-            amount: Number(rule.amount),
-            categoryId: rule.categoryId ?? undefined,
-            description: rule.description ?? rule.name,
-            merchant: rule.merchant ?? undefined,
-            location: rule.location ?? undefined,
-            tags: rule.tags ?? undefined,
-            type: transactionType,
-            date: rule.nextRunAt ? new Date(rule.nextRunAt) : now,
-          });
-
-          createdTransactions += 1;
-        }
-
-        // Cập nhật trạng thái
-        rule.lastRunAt = now;
-
-        // Tính thời điểm tiếp theo từ nextRunAt cũ để chống trôi lịch
-        const nextDate = this.computeNextRunAt(
-          rule,
-          rule.nextRunAt ? new Date(rule.nextRunAt) : now,
+        const outcome = await this.runOne(
+          due.id,
+          due.account.id,
+          new Date(due.nextRunAt),
+          now,
         );
-
-        rule.nextRunAt = nextDate;
-
-        await this.recurringRepository.save(rule);
-      } catch {
-        failedRules += 1;
+        if (outcome === "created") result.createdTransactions += 1;
+        else if (outcome === "reminder") result.reminderRules += 1;
+        else result.skippedRules += 1;
+      } catch (error) {
+        if (this.isDuplicateRun(error)) {
+          // Kỳ này đã có giao dịch (vd. nextRunAt bị sửa lùi về kỳ đã chạy):
+          // không tạo thêm, chỉ dời lịch.
+          await this.advanceIfUnchanged(due.id, new Date(due.nextRunAt), now);
+          result.skippedRules += 1;
+        } else {
+          result.failedRules += 1;
+        }
       }
     }
 
-    return {
-      totalDueRules: dueRules.length,
-      createdTransactions,
-      reminderRules,
-      failedRules,
-    };
+    return result;
+  }
+
+  private runOne(
+    ruleId: number,
+    accountId: number,
+    expectedRunAt: Date,
+    now: Date,
+  ): Promise<"created" | "reminder" | "skipped"> {
+    return this.dataSource.transaction(async (manager) => {
+      const rule = await manager.findOne(FinancialRecurringEntity, {
+        where: { id: ruleId },
+        lock: { mode: "pessimistic_write", onLocked: "skip_locked" },
+      });
+      if (
+        !rule?.isActive ||
+        new Date(rule.nextRunAt).getTime() !== expectedRunAt.getTime() ||
+        rule.nextRunAt > now
+      ) {
+        return "skipped";
+      }
+
+      const runAt = new Date(rule.nextRunAt);
+      let outcome: "created" | "reminder" = "reminder";
+      if (!rule.reminderOnly && rule.isAutoCreate) {
+        await this.transactionService.createAutomatedTransaction({
+          manager,
+          recurring: { id: rule.id, runAt },
+          accountId,
+          walletId: rule.walletId,
+          amount: Number(rule.amount),
+          categoryId: rule.categoryId ?? undefined,
+          description: rule.description ?? rule.name,
+          merchant: rule.merchant ?? undefined,
+          location: rule.location ?? undefined,
+          tags: rule.tags ?? undefined,
+          type:
+            rule.transactionType === "income"
+              ? FINANCIAL_TRANSACTION_TYPE.INCOME
+              : FINANCIAL_TRANSACTION_TYPE.EXPENSE,
+          date: runAt,
+        });
+        outcome = "created";
+      }
+      // Chỉ nhắc / thủ công: không tạo giao dịch, chỉ dời sang lần sau
+      // (thông báo recurring_due đã nhắc trước đó).
+
+      // Tính từ nextRunAt cũ để chống trôi lịch
+      await manager.update(
+        FinancialRecurringEntity,
+        { id: rule.id },
+        { lastRunAt: now, nextRunAt: this.computeNextRunAt(rule, runAt) },
+      );
+      return outcome;
+    });
+  }
+
+  /** Dời lịch có điều kiện: chỉ khi nextRunAt vẫn là kỳ đã thấy. */
+  private async advanceIfUnchanged(ruleId: number, runAt: Date, now: Date) {
+    const rule = await this.recurringRepository.findOne({
+      where: { id: ruleId, nextRunAt: runAt },
+    });
+    if (!rule) return;
+    await this.recurringRepository.update(
+      { id: ruleId, nextRunAt: runAt },
+      { lastRunAt: now, nextRunAt: this.computeNextRunAt(rule, runAt) },
+    );
+  }
+
+  private isDuplicateRun(error: unknown): boolean {
+    const driver = (
+      error as { driverError?: { code?: string; constraint?: string } }
+    ).driverError;
+    return (
+      driver?.code === "23505" &&
+      driver.constraint === "UQ_financial-transaction_recurring_run"
+    );
   }
 
   private computeNextRunAt(

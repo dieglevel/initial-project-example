@@ -1,7 +1,9 @@
+import { FinancialRecurringEntity } from "../../financial-recurring/_entities/financial-recurring.entity";
 import { ApiEntity } from "@/common/decorator/api-swagger/api-entity-property.decorator";
 import { BaseEntity } from "@/common/global-entity/base-entity.entity";
 import {
   Column,
+  Index,
   Entity,
   IsNull,
   JoinColumn,
@@ -30,6 +32,14 @@ import { DecimalTransformer } from "@/common/util/decimal-transformer";
 
 @Entity("financial-transaction")
 @ApiEntity()
+@Index(
+  "UQ_financial-transaction_recurring_run",
+  ["recurringId", "recurringRunAt"],
+  {
+    unique: true,
+    where: '"recurringId" IS NOT NULL',
+  },
+)
 export class FinancialTransactionEntity extends BaseEntity {
   @Column({ type: "varchar", length: 255, nullable: true })
   @IsString()
@@ -115,6 +125,27 @@ export class FinancialTransactionEntity extends BaseEntity {
     (transaction) => transaction.originalTransaction,
   )
   refundTransactions?: FinancialTransactionEntity[];
+
+  /** Quy tắc định kỳ đã sinh ra giao dịch này (null nếu nhập tay). */
+  @ManyToOne(() => FinancialRecurringEntity, {
+    nullable: true,
+    onDelete: "SET NULL",
+  })
+  @JoinColumn({ name: "recurringId" })
+  recurring?: FinancialRecurringEntity | null;
+
+  @Column({ type: "int", nullable: true })
+  @IsNumber()
+  @IsOptional()
+  recurringId?: number | null;
+
+  /**
+   * Kỳ (nextRunAt) của quy tắc mà giao dịch này thuộc về. Unique cùng
+   * recurringId: mỗi kỳ chỉ sinh tối đa một giao dịch.
+   */
+  @Column({ type: "timestamptz", nullable: true })
+  @IsOptional()
+  recurringRunAt?: Date | null;
 
   @ManyToOne(() => AccountEntity, (account) => account.financialTransactions, {
     nullable: false,

@@ -147,3 +147,11 @@ Synchronize the production PostgreSQL database schema with TypeORM entity defini
 - BE: recurring controller no longer extends CreateGenericController (unscoped update/delete). Owner-scoped `all/create/update/delete/delete-many/run-due`, validated DTOs (`dto/upsert.dto.ts`), wallet/category ownership + category type check. `processDue` now uses `transactionType` for INCOME/EXPENSE and also advances manual (non auto-create) rules.
 - FE: `api/financial/recurring/*`; page, form (real wallets + category tree, suggested first run), summary (monthly equivalents), toggle/delete/delete-many/run-due; `?recurringId` opens detail from notifications.
 - Verified: BE tsc, eslint, jest 87/87, integration script (19 checks) on local; FE tsc, eslint, build. UI not opened in a browser. No migration.
+
+### 2026-12-16: Recurring run-due no longer runs twice
+- `processDue` runs each rule in its own DB transaction with a `SKIP LOCKED` row lock and re-checks `nextRunAt`; transaction + schedule advance commit together. Response gains `skippedRules`.
+- Transactions gain `recurringId` + `recurringRunAt` with unique index `UQ_financial-transaction_recurring_run` as a DB backstop. `createAutomatedTransaction` accepts an outer `manager` and `recurring`.
+- Migration `1794000014000-AddRecurringRunToTransaction` run on local only (not prod).
+- FE: run-due message shows skipped count.
+- Verified: BE tsc, eslint, jest 87/87, integration script (11 checks, 6 concurrent runs) on local; test data cleaned; FE tsc, eslint.
+- 2026-12-21: migration `1794000014000-AddRecurringRunToTransaction` also run on prod (`production`).
