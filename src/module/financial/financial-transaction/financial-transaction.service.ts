@@ -549,6 +549,27 @@ export class FinancialTransactionService extends BaseCrudService<FinancialTransa
       queryBuilder.andWhere("transaction.walletId = :walletId", { walletId });
     }
 
+    // Dùng EXISTS thay vì lọc trên join để không làm mất các dòng khác của giao dịch
+    if (query.categoryId) {
+      queryBuilder.andWhere(
+        `EXISTS (SELECT 1 FROM "financial-transaction-item" categoryItem
+            WHERE categoryItem."transactionId" = transaction.id
+              AND categoryItem."deletedAt" IS NULL
+              AND categoryItem."categoryId" IN (
+                WITH RECURSIVE category_tree AS (
+                  SELECT root.id FROM "financial-category" root
+                  WHERE root.id = :categoryId
+                  UNION
+                  SELECT child.id FROM "financial-category" child
+                  INNER JOIN category_tree parent ON child."parentId" = parent.id
+                  WHERE child."deletedAt" IS NULL
+                )
+                SELECT id FROM category_tree
+              ))`,
+        { categoryId: query.categoryId },
+      );
+    }
+
     if (query.uncategorized) {
       queryBuilder
         .andWhere("transaction.type = :uncategorizedType", {

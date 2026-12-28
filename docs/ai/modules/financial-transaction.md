@@ -38,6 +38,7 @@ src/module/financial/financial-transaction/
 - **`FinancialTransactionController`**: Exposes `/get`, `/view/:id`, and overrides `/create`, `/update/:id`, `/delete/:id` with `@UseIdempotency()`. `POST /delete-many` (`{ ids }`, 1–500) deletes several transactions in one DB transaction (all-or-nothing, 404 listing missing ids), reusing the same balance reversal as single delete.
 - `/get` defaults to `sortBy=createdAt DESC` with `id` as a tie-breaker for stable paging.
 - `/get?uncategorized=true` keeps only EXPENSE transactions that have at least one item without a category (used by the uncategorized notification and the "Chưa phân loại" card).
+- `/get?categoryId=` keeps transactions with at least one item in that category or any of its descendants. Totals still sum whole transaction amounts, including items in other categories.
 - **`FinancialTransactionService`**: Orchestrates balance recalculation, database transactions, and refund tracking.
 
 ## Business and Data Flows

@@ -747,6 +747,7 @@ describe("FinancialTransactionService", () => {
           type: FINANCIAL_TRANSACTION_TYPE.EXPENSE,
           status: completed,
           walletId: 1,
+          categoryId: 3,
           minAmount: 5,
           maxAmount: 100,
           fromDate: "2026-01-01",
@@ -772,6 +773,10 @@ describe("FinancialTransactionService", () => {
       expect(builder.andWhere).toHaveBeenCalledWith(
         expect.stringContaining("description ILIKE"),
         { search: "%coffee%" },
+      );
+      expect(builder.andWhere).toHaveBeenCalledWith(
+        expect.stringMatching(/^EXISTS[\s\S]*WITH RECURSIVE category_tree/),
+        { categoryId: 3 },
       );
       expect(builder.andWhere).toHaveBeenCalledWith(
         "transaction.transactionDate >= :start",
@@ -808,6 +813,7 @@ describe("FinancialTransactionService", () => {
       expect(builder.addOrderBy).toHaveBeenCalledWith("transaction.id", "DESC");
       expect(builder.skip).toHaveBeenCalledWith(0);
       expect(builder.take).toHaveBeenCalledWith(10);
+      expect(builder.andWhere).not.toHaveBeenCalled();
     });
   });
 

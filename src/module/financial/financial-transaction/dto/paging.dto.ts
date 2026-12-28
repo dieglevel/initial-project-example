@@ -79,6 +79,15 @@ export class FinancialTransaction_GetAll_Request {
   @IsOptional()
   walletId?: number;
 
+  @ApiPropertyOptional({
+    description:
+      "Lọc theo ID danh mục: giao dịch có ít nhất một dòng thuộc danh mục này hoặc danh mục con của nó",
+  })
+  @Type(() => Number)
+  @IsInt()
+  @IsOptional()
+  categoryId?: number;
+
   @ApiPropertyOptional({ description: "Lọc theo khoảng số tiền tối thiểu" })
   @Type(() => Number)
   @IsNumber()
