@@ -107,7 +107,8 @@ BE/
 | `pnpm run test:e2e` | E2E tests |
 | `pnpm run test:cov` | Test coverage |
 | `pnpm run migration:generate <path>` | Generate TypeORM migration |
-| `pnpm run migration:run` | Run pending migrations |
+| `pnpm run migration:run` | Run pending migrations on **production** (`data-source.ts` reads `.env.prod`) |
+| `pnpm run migration:run:local` | Run pending migrations on the local DB (`.env.local`) |
 | `pnpm run gen` | Generate new resource scaffold |
 
 ## Naming Conventions
