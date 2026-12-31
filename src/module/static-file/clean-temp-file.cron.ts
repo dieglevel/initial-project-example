@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
 import { LessThan, Repository } from "typeorm";
 import { FileEntity } from "./_entities/file.entity";
-import { LocalDiskAdapter } from "./storage/service/local-disk.adapter";
+import { StaticFileService } from "./static-file.service";
 
 @Injectable()
 export class FileCleanupCron {
@@ -13,8 +13,7 @@ export class FileCleanupCron {
   constructor(
     @InjectRepository(FileEntity)
     private readonly fileRepo: Repository<FileEntity>,
-    @Inject("LocalDiskAdapter")
-    private readonly localDiskAdapter: LocalDiskAdapter,
+    private readonly staticFileService: StaticFileService,
   ) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
@@ -66,10 +65,13 @@ export class FileCleanupCron {
       }
 
       try {
-        const deleted = await this.localDiskAdapter.delete(file.storagePath);
+        const deleted = await this.staticFileService.delete(
+          file.storagePath,
+          file.provider,
+        );
         if (deleted) {
           diskDeleted++;
-          totalFreedSize += file.size ?? 0;
+          totalFreedSize += Number(file.size ?? 0); // bigint → pg trả về chuỗi
           this.logger.debug(
             `[Cleanup] Physical file removed: "${file.storagePath}"`,
           );

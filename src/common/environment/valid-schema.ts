@@ -46,4 +46,10 @@ export const envValidationSchema = Joi.object({
   // # File Upload
   ROUTE_FOLDER: Joi.string().default("file"),
   ROOT_UPLOAD_FOLDER: Joi.string().default("./"),
+
+  // # Cloudinary (thiếu key → app vẫn chạy, upload trả 503)
+  CLOUDINARY_CLOUD_NAME: Joi.string().allow("").optional(),
+  CLOUDINARY_API_KEY: Joi.string().allow("").optional(),
+  CLOUDINARY_API_SECRET: Joi.string().allow("").optional(),
+  CLOUDINARY_FOLDER: Joi.string().allow("").optional(),
 });

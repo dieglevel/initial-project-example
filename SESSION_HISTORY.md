@@ -139,3 +139,15 @@ This file tracks completed development tasks, major architectural milestones, an
 - Migration `1794000007000-DebtMergeAndIncrease` (enum values + `mergedIntoId`) **not run yet** — run `pnpm run migration:run` on each DB before deploying.
 - Follow-up: payments may exceed the outstanding amount (single and person payment). Debt goes to 0 / PAID_OFF, wallet moves the full amount, the excess is a separate `INTEREST` history row (person payment: excess on the newest debt). Migration `1794000008000-DebtHistoryInterest`. Both migrations applied to local `defaultdb` (production not yet). Allocation spec 7/7.
 - Verification: allocation spec 4/4, `pnpm run build` and `tsc --noEmit` pass, scoped ESLint clean. Endpoints not exercised against a live DB.
+
+## 2026-12-28: Transaction list filters
+
+- `GET /financial-transaction/get` accepts `categoryId` (matches any item in the category or its descendants).
+- FE: search box and filter modal (type / status / category) on the transactions page are now sent to the API; options come from the full wallet / category lists via `useTransactionFilterOptions`, also used by the original-transaction picker.
+- Verification: BE Jest 87/87, BE/FE tsc clean; `categoryId` counts compared with independent SQL on the dev DB (read-only), 9/9 categories match. UI not checked in a browser.
+
+## 2026-12-31: Upload storage → Cloudinary
+
+- New `CloudinaryAdapter`, default for new uploads; existing `LocalDisk` rows still read / deleted locally. No migration (enum value already existed).
+- Temp-file cron deletes by the row's provider; freed size no longer concatenates bigint strings.
+- Requires `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` in each env file; uploads return 503 until set. Not exercised against a real Cloudinary account.

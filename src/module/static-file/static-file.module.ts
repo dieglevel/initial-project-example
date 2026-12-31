@@ -3,6 +3,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { StaticFileService } from "./static-file.service";
 import { StaticFileController } from "./static-file.controller";
 import { LocalDiskAdapter } from "./storage/service/local-disk.adapter";
+import { CloudinaryAdapter } from "./storage/service/cloudinary.adapter";
 import { FileEntity } from "./_entities/file.entity";
 import { FileCleanupCron } from "./clean-temp-file.cron";
 
@@ -16,6 +17,10 @@ import { FileCleanupCron } from "./clean-temp-file.cron";
     {
       provide: "LocalDiskAdapter",
       useClass: LocalDiskAdapter,
+    },
+    {
+      provide: "CloudinaryAdapter",
+      useClass: CloudinaryAdapter,
     },
   ],
 })

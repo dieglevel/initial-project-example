@@ -1,5 +1,17 @@
 # Current Session
 
+## 2026-12-31: Upload storage → Cloudinary
+
+- New `CloudinaryAdapter`, default for new uploads; existing `LocalDisk` rows still read / deleted locally. No migration (enum value already existed).
+- Temp-file cron deletes by the row's provider; freed size no longer concatenates bigint strings.
+- Requires `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` in each env file; uploads return 503 until set. Not exercised against a real Cloudinary account.
+
+## 2026-12-28: Transaction list filters
+
+- `GET /financial-transaction/get` accepts `categoryId` (matches any item in the category or its descendants).
+- FE: search box and filter modal (type / status / category) on the transactions page are now sent to the API; options come from the full wallet / category lists via `useTransactionFilterOptions`, also used by the original-transaction picker.
+- Verification: BE Jest 87/87, BE/FE tsc clean; `categoryId` counts compared with independent SQL on the dev DB (read-only), 9/9 categories match. UI not checked in a browser.
+
 ## 2026-12-16: Notification core fix + header bell
 
 - Budget alert query referenced `transaction.categoryId` (column does not exist) → cron always threw, zero notifications ever created (credit-card alerts never ran either). Rewritten: current spending cycle + per-month budgets + transaction items; per-account/per-kind error isolation; Vietnamese texts; VN dates; cron hourly 07–22 with timeZone.

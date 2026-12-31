@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, Repository } from "typeorm";
 import { FileEntity } from "./_entities/file.entity";
@@ -9,23 +9,30 @@ import {
   StreamFileInfo,
 } from "./storage/file-storage.adapter";
 
+/** Nơi lưu file mới. File cũ luôn đọc / xóa theo `provider` ghi trong DB. */
+const DEFAULT_PROVIDER = FileProvider.CLOUDINARY;
+
 @Injectable()
 export class StaticFileService {
   constructor(
     @Inject("LocalDiskAdapter")
     private readonly localDiskService: FileStorageAdapter,
 
+    @Inject("CloudinaryAdapter")
+    private readonly cloudinaryService: FileStorageAdapter,
+
     @InjectRepository(FileEntity)
     private readonly fileRepo: Repository<FileEntity>,
   ) {}
 
-  private getAdapter(
-    provider: FileProvider = FileProvider.LOCAL_DISK,
-  ): FileStorageAdapter {
+  getAdapter(provider: FileProvider = DEFAULT_PROVIDER): FileStorageAdapter {
     switch (provider) {
       case FileProvider.LOCAL_DISK:
-      default:
         return this.localDiskService;
+      case FileProvider.CLOUDINARY:
+        return this.cloudinaryService;
+      default:
+        throw new BadRequestException("Unsupported file provider");
     }
   }
 
@@ -39,7 +46,7 @@ export class StaticFileService {
 
     const entity = this.fileRepo.create({
       fileType: body.fileType ?? FileType.OTHER,
-      provider: body.fileProvider ?? FileProvider.LOCAL_DISK,
+      provider: body.fileProvider ?? DEFAULT_PROVIDER,
       storagePath: uploadResult.storagePath,
       size: uploadResult.size,
       mimeType: uploadResult.mimeType,
@@ -76,7 +83,7 @@ export class StaticFileService {
         entities.push(
           this.fileRepo.create({
             fileType: body.fileType ?? FileType.OTHER,
-            provider: body.fileProvider ?? FileProvider.LOCAL_DISK,
+            provider: body.fileProvider ?? DEFAULT_PROVIDER,
             storagePath: result.storagePath,
             size: result.size,
             mimeType: result.mimeType,
@@ -106,8 +113,8 @@ export class StaticFileService {
     return adapter.getStreamAndHeaders(file.storagePath, range);
   }
 
-  delete(storedName: string) {
-    return this.localDiskService.delete(storedName);
+  delete(storagePath: string, provider: FileProvider) {
+    return this.getAdapter(provider).delete(storagePath);
   }
 
   async softDelete(id: number): Promise<boolean> {

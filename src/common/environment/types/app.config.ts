@@ -11,6 +11,13 @@ type AppConfigType = {
   ROUTE_FOLDER: string;
   ROOT_UPLOAD_FOLDER: string;
 
+  CLOUDINARY: {
+    CLOUD_NAME?: string;
+    API_KEY?: string;
+    API_SECRET?: string;
+    FOLDER: string;
+  };
+
   MAIL: {
     SENDINBLUE_KEY?: string;
   };
@@ -33,6 +40,13 @@ export const appConfig = registerAs(
 
     ROUTE_FOLDER: process.env.ROUTE_FOLDER ?? "file",
     ROOT_UPLOAD_FOLDER: process.env.ROOT_UPLOAD_FOLDER ?? "./",
+
+    CLOUDINARY: {
+      CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
+      API_KEY: process.env.CLOUDINARY_API_KEY,
+      API_SECRET: process.env.CLOUDINARY_API_SECRET,
+      FOLDER: process.env.CLOUDINARY_FOLDER || "dieglevel",
+    },
 
     MAIL: {
       SENDINBLUE_KEY: process.env.SENDINBLUE_API_KEY,

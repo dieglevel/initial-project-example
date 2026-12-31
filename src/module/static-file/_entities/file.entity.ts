@@ -27,7 +27,7 @@ export class FileEntity extends BaseEntity {
   })
   provider: FileProvider;
 
-  // Full path ex: <folder>/avatar/2024/09/01/abc123.jpg
+  // LocalDisk: đường dẫn tương đối, vd: other/abc123.jpg · Cloudinary: URL https đầy đủ
   @Expose({ groups: ["fileProvider"] })
   @Column({ type: "varchar" })
   storagePath: string;
@@ -69,6 +69,7 @@ export class FileEntity extends BaseEntity {
     example: "https://yourapp.com/file/abc123.jpg",
   })
   get url(): string {
+    if (this.provider === FileProvider.CLOUDINARY) return this.storagePath;
     return `${process.env.APP_URL}/file/${this.storagePath}`;
   }
 }

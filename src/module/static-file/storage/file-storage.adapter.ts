@@ -21,5 +21,8 @@ export interface FileStorageAdapter {
   ): Promise<UploadedFileInfo>;
 
   delete(storagePath: string): Promise<boolean>;
-  getStreamAndHeaders(storedName: string, rangeHeader?: string): StreamFileInfo;
+  getStreamAndHeaders(
+    storagePath: string,
+    rangeHeader?: string,
+  ): StreamFileInfo | Promise<StreamFileInfo>;
 }

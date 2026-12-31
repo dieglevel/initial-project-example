@@ -8,7 +8,7 @@ File upload, storage, and lifecycle management with adapter-based storage backen
 - Store file metadata in database (`FileEntity`).
 - Serve files via static file serving.
 - Clean up orphaned temporary files via scheduled cron.
-- Adapter pattern for storage backends (currently: local disk).
+- Adapter pattern for storage backends (Cloudinary by default, local disk for older files).
 
 ## Source Map
 ```
@@ -25,6 +25,7 @@ src/module/static-file/
 └── storage/
     ├── file-storage.adapter.ts     # FileStorageAdapter interface
     └── service/
+        ├── cloudinary.adapter.ts   # CloudinaryAdapter (default for new uploads)
         └── local-disk.adapter.ts   # LocalDiskAdapter implementation
 ```
 
@@ -33,7 +34,8 @@ src/module/static-file/
 ### `FileEntity`
 - Extends `BaseEntity`. Table: `"files"`.
 - Columns: `fileType` (enum), `provider` (enum), `storagePath`, `size`, `fileKey`, `originalName`, `mimeType`, `order`, `metadata`, `isTemporary`.
-- Computed property `url`: `${APP_URL}/file/${storagePath}`.
+- `storagePath`: relative path for `LocalDisk`, full https URL for `Cloudinary` (`fileKey` = public id).
+- Computed property `url`: `storagePath` for Cloudinary, `${APP_URL}/file/${storagePath}` for local files.
 - Uses `@Exclude()` / `@Expose({ groups: [...] })` for serialization control.
 - Indexed on: `createdAt`, `fileType`, `provider`.
 
@@ -55,6 +57,11 @@ src/module/static-file/
 - `delete(storagePath)`: Delete physical file.
 - `getStreamAndHeaders(storagePath, range?)`: Stream file with HTTP range support.
 
+### `CloudinaryAdapter`
+- Env: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, optional `CLOUDINARY_FOLDER` (default `dieglevel`). Missing keys do not stop the app; uploads return 503.
+- Images → `image`, video/audio → `video`, everything else → `raw`.
+- Reads and deletes always use the `provider` stored on the row, so older local files keep working.
+
 ## Dependencies and Integrations
 - `ServeStaticModule` serves files at `/{ROUTE_FOLDER}/` path.
 - `ProfileEntity` uses `FileEntity` for avatar.
@@ -66,12 +73,12 @@ src/module/static-file/
 
 ## Constraints and Common Pitfalls
 - **Files are temporary by default** — they will be deleted after 24h if not marked permanent.
-- `delete()` in service only deletes from local disk, not from DB.
+- `delete(storagePath, provider)` in service only deletes the stored file, not the DB row.
 - `softDelete()` only soft-deletes the DB record, not the physical file.
 - Cleanup cron does hard-delete (not soft-delete) of expired temp files.
 
 ## Documentation Status
 - Status: Verified
-- Last Verified: 2026-10-16
+- Last Verified: 2026-12-31
 - Source Paths: `src/module/static-file/`
 - Known Gaps: `file-storage.adapter.ts` interface details not fully expanded.
