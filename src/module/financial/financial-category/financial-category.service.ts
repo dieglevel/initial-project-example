@@ -478,12 +478,13 @@ export class FinancialCategoryService extends BaseCrudService<FinancialCategoryE
   ): Promise<FinancialCategory_GetTransactionCategory_Response> {
     const { startDate, endDate } = query;
 
-    // Chuẩn hoá range về Date, dùng chung cho cả 2 nhánh
+    // Chuẩn hoá range về Date, dùng chung cho cả 2 nhánh.
+    // Dùng || vì query `?startDate=` gửi lên chuỗi rỗng, không phải undefined
     const startDateValue = dayjs(
-      startDate ?? dayjs().startOf("month").toDate(),
+      startDate || dayjs().startOf("month").toDate(),
     ).format("YYYY-MM-DD");
     const endDateValue = dayjs(
-      endDate ??
+      endDate ||
         dayjs(startDateValue).add(1, "month").subtract(1, "day").toDate(),
     ).format("YYYY-MM-DD");
 
