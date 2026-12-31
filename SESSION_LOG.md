@@ -1,5 +1,12 @@
 # Current Session
 
+## 2026-12-31: Production / Test database workflow
+
+- `DATABASE_ENV` + `DATABASE_URL_PRODUCTION` / `DATABASE_URL_TEST` (`database-target.ts`); legacy `POSTGRES_*` still works. App refuses Production unless `NODE_ENV=production`.
+- `db:refresh-test` (dump → staging DB → sanitize → swap), `db:status`, `migration:run:test`, `migration:run:production` (confirmation). TypeORM CLI now targets Test only. `start:dev:prod` removed.
+- New text / JSON columns must be added to `tools/sanitize.config.ts`, otherwise refresh stops.
+- Verification: unit specs plus end-to-end runs on a throwaway Postgres 17 container with fake data. **Not run on Aiven**: roles (`docs/database/setup-roles.sql`) and `.env.refresh` still have to be set up.
+
 ## 2026-12-31: Upload storage → Cloudinary
 
 - New `CloudinaryAdapter`, default for new uploads; existing `LocalDisk` rows still read / deleted locally. No migration (enum value already existed).

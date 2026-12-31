@@ -151,3 +151,10 @@ This file tracks completed development tasks, major architectural milestones, an
 - New `CloudinaryAdapter`, default for new uploads; existing `LocalDisk` rows still read / deleted locally. No migration (enum value already existed).
 - Temp-file cron deletes by the row's provider; freed size no longer concatenates bigint strings.
 - Requires `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` in each env file; uploads return 503 until set. Not exercised against a real Cloudinary account.
+
+## 2026-12-31: Production / Test database workflow
+
+- `DATABASE_ENV` + `DATABASE_URL_PRODUCTION` / `DATABASE_URL_TEST` (`database-target.ts`); legacy `POSTGRES_*` still works. App refuses Production unless `NODE_ENV=production`.
+- `db:refresh-test` (dump → staging DB → sanitize → swap), `db:status`, `migration:run:test`, `migration:run:production` (confirmation). TypeORM CLI now targets Test only. `start:dev:prod` removed.
+- New text / JSON columns must be added to `tools/sanitize.config.ts`, otherwise refresh stops.
+- Verification: unit specs plus end-to-end runs on a throwaway Postgres 17 container with fake data. **Not run on Aiven**: roles (`docs/database/setup-roles.sql`) and `.env.refresh` still have to be set up.

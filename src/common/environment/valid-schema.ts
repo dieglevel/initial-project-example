@@ -1,5 +1,12 @@
 import * as Joi from "joi";
 
+const requiredWithoutDatabaseEnv = (schema: Joi.Schema) =>
+  schema.when("DATABASE_ENV", {
+    is: Joi.exist(),
+    then: Joi.optional(),
+    otherwise: Joi.required(),
+  });
+
 export const envValidationSchema = Joi.object({
   // Node environment
   NODE_ENV: Joi.string().valid("development", "production", "test").required(),
@@ -14,20 +21,15 @@ export const envValidationSchema = Joi.object({
   JWT_SECRET: Joi.string().required(),
   JWT_EXPIRATION_TIME: Joi.string().default("1d"),
 
-  // Database
-  POSTGRES_HOST: Joi.string().required(),
-  POSTGRES_PORT: Joi.number().required(),
-  POSTGRES_USER: Joi.string().required(),
-  POSTGRES_PASSWORD: Joi.string().required(),
-  POSTGRES_DB: Joi.string().required(),
-  DATABASE_DROP_SCHEMA: Joi.boolean()
-    .truthy("true", "1")
-    .falsy("false", "0")
-    .default(false),
-  POSTGRES_SYNC: Joi.boolean()
-    .truthy("true", "1")
-    .falsy("false", "0")
-    .default(false),
+  // Database: DATABASE_ENV + DATABASE_URL_*, hoặc POSTGRES_* (cách cũ)
+  DATABASE_ENV: Joi.string().valid("production", "test").optional(),
+  DATABASE_URL_PRODUCTION: Joi.string().optional(),
+  DATABASE_URL_TEST: Joi.string().optional(),
+  POSTGRES_HOST: requiredWithoutDatabaseEnv(Joi.string()),
+  POSTGRES_PORT: requiredWithoutDatabaseEnv(Joi.number()),
+  POSTGRES_USER: requiredWithoutDatabaseEnv(Joi.string()),
+  POSTGRES_PASSWORD: requiredWithoutDatabaseEnv(Joi.string()),
+  POSTGRES_DB: requiredWithoutDatabaseEnv(Joi.string()),
 
   CACHE_MODULE: Joi.string().valid("Redis", "Memory").default("Memory"),
 

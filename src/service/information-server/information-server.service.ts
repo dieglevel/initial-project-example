@@ -19,8 +19,7 @@ export class InformationServerLogService implements OnApplicationBootstrap {
 
   print() {
     const { HOST: hostname, PORT: port, NODE_ENV: env } = this.config;
-    const { POSTGRES_DB: database, DATABASE_DROP_SCHEMA: dropSchema } =
-      this.database;
+    const { target, connection } = this.database;
 
     const green = "\x1b[32m";
     const cyan = "\x1b[36m";
@@ -39,11 +38,11 @@ export class InformationServerLogService implements OnApplicationBootstrap {
       ["🟢", `Port:`, `${cyan}${port}${reset}`],
       ["🚨", `Env:`, `${cyan}${bold}${env}${reset}`],
       ["📄", `Swagger:`, `${cyan}http://${hostname}:${port}/api${reset}`],
-      ["🗄️", ` Database:`, ` ${cyan}${bold}${database}${reset}`],
+      ["🗄️", ` Database:`, ` ${cyan}${bold}${connection.database}${reset}`],
       [
-        "🗑️",
-        ` Drop Schema:`,
-        ` ${dropSchema ? `${red}${bold}Yes` : `${green}${bold}No`}${reset}`,
+        "🎯",
+        `DB Target:`,
+        `${target === "production" ? red : green}${bold}${target}${reset}`,
       ],
     ];
 

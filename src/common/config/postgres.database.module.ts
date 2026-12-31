@@ -1,6 +1,7 @@
-import { Module, OnApplicationBootstrap, OnModuleInit } from "@nestjs/common";
-import { ConfigService, ConfigType } from "@nestjs/config";
+import { Module, OnModuleInit } from "@nestjs/common";
+import { ConfigType } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
+import { toPgOptions } from "../database/database-target";
 import { databaseConfig } from "../environment/types/database.type";
 
 @Module({
@@ -8,27 +9,16 @@ import { databaseConfig } from "../environment/types/database.type";
     TypeOrmModule.forRootAsync({
       inject: [databaseConfig.KEY],
       useFactory: (database: ConfigType<typeof databaseConfig>) => {
+        const { user, ...connection } = toPgOptions(database.connection);
         return {
           type: "postgres",
-          ssl: {
-            rejectUnauthorized: false,
-          },
-          host: database.POSTGRES_HOST,
-          port: database.POSTGRES_PORT,
-          username: database.POSTGRES_USER,
-          password: database.POSTGRES_PASSWORD,
-          database: database.POSTGRES_DB,
+          ...connection,
+          username: user,
           autoLoadEntities: true,
-          // * Check later
-          // synchronize: true,
           entities: ["dist/**/*.entity.js"],
-          // synchronize: database.POSTGRES_SYNC,
-          // dropSchema: database.DATABASE_DROP_SCHEMA,
-          // dropSchema: true,
-
-          // migrations: ["@/migrations/*.ts"],
-          // logging: true,
-          // logger: "simple-console",
+          // Schema chỉ thay đổi qua migration
+          synchronize: false,
+          dropSchema: false,
         };
       },
     }),
@@ -37,5 +27,5 @@ import { databaseConfig } from "../environment/types/database.type";
   providers: [],
 })
 export class InitialPostgresModule implements OnModuleInit {
-  onModuleInit() { }
+  onModuleInit() {}
 }

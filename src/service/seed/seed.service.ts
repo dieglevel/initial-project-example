@@ -12,9 +12,8 @@ export class SeedService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    const isDropDatabase = this.database.DATABASE_DROP_SCHEMA;
-
-    if (isDropDatabase) {
+    // Không bao giờ seed vào Production
+    if (this.database.target === "test") {
       // Seeder
     }
   }

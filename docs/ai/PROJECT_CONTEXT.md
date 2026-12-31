@@ -100,15 +100,16 @@ BE/
 |---|---|
 | `pnpm run build` | Build for production |
 | `pnpm run start:dev:local` | Dev server with `.env.local` |
-| `pnpm run start:dev:prod` | Dev server with `.env.prod` |
 | `pnpm run lint` | ESLint with auto-fix |
 | `pnpm run format` | Prettier formatting |
 | `pnpm run test` | Unit tests (Jest) |
 | `pnpm run test:e2e` | E2E tests |
 | `pnpm run test:cov` | Test coverage |
 | `pnpm run migration:generate <path>` | Generate TypeORM migration |
-| `pnpm run migration:run` | Run pending migrations on **production** (`data-source.ts` reads `.env.prod`) |
-| `pnpm run migration:run:local` | Run pending migrations on the local DB (`.env.local`) |
+| `pnpm run migration:run:test` | Run pending migrations on Test (`migration:run` and `migration:run:local` are aliases) |
+| `pnpm run migration:run:production` | Run pending migrations on **Production** (`.env.prod`, asks for confirmation) |
+| `pnpm run db:status` | Check both database connections (read-only) |
+| `pnpm run db:refresh-test` | Replace Test with a sanitized copy of Production, see `docs/DATABASE.md` |
 | `pnpm run gen` | Generate new resource scaffold |
 
 ## Naming Conventions

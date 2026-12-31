@@ -61,3 +61,13 @@ keys/
 file/
 
 .env.prod
+.env.refresh
+.env.*
+!.env.example
+
+# Database dumps (may contain production data)
+*.dump
+*.backup
+*.pgdump
+*.sql.gz
+db-backups/
