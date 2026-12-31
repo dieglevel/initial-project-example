@@ -109,7 +109,8 @@ BE/
 | `pnpm run migration:run:test` | Run pending migrations on Test (`migration:run` and `migration:run:local` are aliases) |
 | `pnpm run migration:run:production` | Run pending migrations on **Production** (`.env.prod`, asks for confirmation) |
 | `pnpm run db:status` | Check both database connections (read-only) |
-| `pnpm run db:refresh-test` | Replace Test with a sanitized copy of Production, see `docs/DATABASE.md` |
+| `pnpm run db:local:up` / `db:local:down` | Start / stop the local Postgres (Docker, port 5433) used as Test |
+| `pnpm run db:refresh-test` | Replace Test with a copy of Production (sanitized, or real data on localhost only), see `docs/DATABASE.md` |
 | `pnpm run gen` | Generate new resource scaffold |
 
 ## Naming Conventions

@@ -1,5 +1,6 @@
 import {
   type DatabaseConnection,
+  isLocalConnection,
   isProductionName,
   isSameDatabase,
   isTestName,
@@ -67,6 +68,25 @@ export function assertRefreshConfig(
   if (source.user === target.user || source.password === target.password) {
     throw new Error("Production and Test must not share credentials");
   }
+}
+
+export type RefreshData = "sanitized" | "real";
+
+/** Dữ liệu thật chỉ được chép vào Postgres trên chính máy đang chạy lệnh. */
+export function parseRefreshData(
+  value: string | undefined,
+  target: DatabaseConnection,
+): RefreshData {
+  const data = value || "sanitized";
+  if (data !== "sanitized" && data !== "real") {
+    throw new Error("DATABASE_REFRESH_DATA must be sanitized or real");
+  }
+  if (data === "real" && !isLocalConnection(target)) {
+    throw new Error(
+      "DATABASE_REFRESH_DATA=real is only allowed when Test runs on localhost",
+    );
+  }
+  return data;
 }
 
 /** Kiểm tra trên server thật: bắt được cả trường hợp hai hostname trỏ cùng một DB. */

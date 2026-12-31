@@ -87,6 +87,9 @@ export function parseDatabaseUrl(
   };
 }
 
+export const isLocalConnection = ({ host }: DatabaseConnection) =>
+  LOCAL_HOSTS.includes(host);
+
 export const isSameDatabase = (a: DatabaseConnection, b: DatabaseConnection) =>
   a.host === b.host && a.port === b.port && a.database === b.database;
 

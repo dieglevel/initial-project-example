@@ -1,5 +1,5 @@
 import { spawn } from "child_process";
-import { mkdtemp, readdir, rm, stat } from "fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { Client } from "pg";
@@ -37,6 +37,8 @@ export interface RefreshOptions {
   maintenanceDatabase: string;
   sanitizeConfig: SanitizeConfig;
   loginPassword?: string;
+  /** Chỉ bật khi Test nằm trên localhost (xem parseRefreshData) */
+  allowRealData?: boolean;
   logger: SafeLogger;
   confirm: () => Promise<void>;
 }
@@ -58,7 +60,7 @@ async function connect(
 
 /** Mật khẩu chỉ truyền qua biến môi trường, không nằm trong tham số lệnh. */
 function runPgTool(
-  tool: "pg_dump" | "pg_restore",
+  tool: "pg_dump" | "pg_restore" | "psql",
   args: string[],
   connection: DatabaseConnection | null,
   { readOnly = false } = {},
@@ -129,7 +131,7 @@ async function getSourceAccess(
 }
 
 async function assertToolVersion(majorVersion: number) {
-  for (const tool of ["pg_dump", "pg_restore"] as const) {
+  for (const tool of ["pg_dump", "pg_restore", "psql"] as const) {
     const output = await runPgTool(tool, ["--version"], null);
     const version = Number(/\) (\d+)/.exec(output)?.[1]);
     if (!(version >= majorVersion)) {
@@ -148,6 +150,56 @@ async function verifyBackup(file: string): Promise<number> {
   const tables = list.match(/^\d+; \d+ \d+ TABLE (?!DATA|ATTACH)/gm)?.length;
   if (!tables) throw new Error("The backup contains no tables");
   return tables;
+}
+
+/**
+ * Aiven gắn thêm thuộc tính riêng `pg_attver` vào từng cột; Postgres thường
+ * không hiểu và sẽ dừng. Chỉ bỏ những dòng chứa đúng thuộc tính này.
+ */
+export const removeAivenOptions = (sql: string) =>
+  sql.replace(
+    /^ALTER TABLE ONLY .+ ALTER COLUMN .+ SET \(pg_attver=\d+\);\n/gm,
+    "",
+  );
+
+/** Cấu trúc bảng → dữ liệu → chỉ mục và khóa ngoại; mỗi phần một transaction. */
+async function restoreBackup(backup: string, target: DatabaseConnection) {
+  const schemaFile = `${backup}.schema.sql`;
+  const common = ["--no-owner", "--no-privileges"];
+  await runPgTool(
+    "pg_restore",
+    [...common, "--section=pre-data", `--file=${schemaFile}`, backup],
+    null,
+  );
+  const schema = await readFile(schemaFile, "utf8");
+  await writeFile(schemaFile, removeAivenOptions(schema));
+  await runPgTool(
+    "psql",
+    [
+      "--no-psqlrc",
+      "--quiet",
+      "--no-password",
+      "--single-transaction",
+      "--set=ON_ERROR_STOP=1",
+      `--file=${schemaFile}`,
+    ],
+    target,
+  );
+  for (const section of ["data", "post-data"]) {
+    await runPgTool(
+      "pg_restore",
+      [
+        ...common,
+        "--exit-on-error",
+        "--single-transaction",
+        "--no-password",
+        `--section=${section}`,
+        `--dbname=${target.database}`,
+        backup,
+      ],
+      target,
+    );
+  }
 }
 
 async function verifyRestored(client: Client, expectedTables: number) {
@@ -317,19 +369,7 @@ export async function refreshTestDatabase(options: RefreshOptions) {
 
     const stagingConnection = { ...target, database: staging };
     await step("Restore the backup into staging", () =>
-      runPgTool(
-        "pg_restore",
-        [
-          "--exit-on-error",
-          "--single-transaction",
-          "--no-owner",
-          "--no-privileges",
-          "--no-password",
-          `--dbname=${staging}`,
-          backup,
-        ],
-        stagingConnection,
-      ),
+      restoreBackup(backup, stagingConnection),
     );
     await step("Delete the backup file", async () => {
       await rm(tempDir, { recursive: true, force: true });
@@ -341,8 +381,15 @@ export async function refreshTestDatabase(options: RefreshOptions) {
     await step(`Verify the restored schema (${tableCount} tables)`, () =>
       verifyRestored(client, tableCount),
     );
-    await step("Sanitize sensitive data", () =>
-      sanitizeDatabase(client, sanitizeConfig, options.loginPassword),
+    await step(
+      options.allowRealData
+        ? "Neutralize file paths (keeping real data)"
+        : "Sanitize sensitive data",
+      () =>
+        sanitizeDatabase(client, sanitizeConfig, {
+          loginPassword: options.loginPassword,
+          allowRealData: options.allowRealData,
+        }),
     );
     await step("Remove old row versions and update statistics", async () => {
       // FULL ghi lại toàn bộ bảng: giá trị gốc không còn nằm trong file dữ liệu

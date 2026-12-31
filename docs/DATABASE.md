@@ -10,9 +10,11 @@
 | Tên DB | Không được chứa `test` | Phải chứa `test`, không được chứa `prod` |
 | Thay đổi schema | `migration:run:production` | `migration:run:test` |
 
-Postgres chạy trên Aiven, dự án không dùng Docker cho DB. Hai DB có thể nằm chung một server
-vì đã tách tài khoản và quyền; muốn tách hẳn thì tạo thêm một service Aiven cùng phiên bản
-major và chỉ đổi `DATABASE_URL_TEST`.
+Production chạy trên Aiven. Test chạy ở một trong hai nơi, chỉ khác `DATABASE_URL_TEST`:
+
+- **Trên máy dev** (khuyên dùng): Postgres 17 bằng Docker, xem `docker-compose.yml`. Chỉ máy
+  đó kết nối được, dữ liệu nằm trong volume `dieglevel_postgres-data`.
+- **Trên Aiven**, cùng server với Production bằng tài khoản `test_app`: khi nhiều người dùng chung.
 
 App không bao giờ tự đồng bộ schema (`synchronize: false`). App từ chối khởi động nếu trỏ vào
 Production mà `NODE_ENV` khác `production`.
@@ -21,15 +23,18 @@ Production mà `NODE_ENV` khác `production`.
 
 | File (không commit) | Ai cần | Nội dung |
 |---|---|---|
-| `.env.local` | Mọi dev | `DATABASE_ENV=test`, `DATABASE_URL_TEST` |
-| `.env.refresh` | Người được phép refresh | `DATABASE_URL_PRODUCTION` (tài khoản `prod_readonly`), `DATABASE_MAINTENANCE_DB`, `SANITIZE_LOGIN_PASSWORD` |
+| `.env.local` | Mọi dev | `DATABASE_ENV=test`, `DATABASE_URL_TEST`; Postgres local: `LOCAL_DB_PASSWORD`, `LOCAL_DB_PORT` (mặc định 5433) |
+| `.env.refresh` | Người được phép refresh | `DATABASE_URL_PRODUCTION` (tài khoản `prod_readonly`), `DATABASE_REFRESH_DATA`, `DATABASE_MAINTENANCE_DB`, `SANITIZE_LOGIN_PASSWORD` |
 | `.env.prod` | Người chạy migration Production | `NODE_ENV=production`, `DATABASE_ENV=production`, `DATABASE_URL_PRODUCTION` (tài khoản admin) |
 
 - Dạng URL: `postgresql://user:password@host:port/database?sslmode=require`. Ký tự đặc biệt
   trong mật khẩu phải mã hóa kiểu URL (`@` → `%40`).
 - `sslmode`: `require` (mặc định, mã hóa nhưng không kiểm tra chứng chỉ), `verify-full` kèm
   `&sslrootcert=/duong/dan/ca.pem` (nên dùng), hoặc `disable` (mặc định cho localhost).
-- `DATABASE_MAINTENANCE_DB`: DB có sẵn để chạy `CREATE/DROP DATABASE`. Trên Aiven là `defaultdb`.
+- `DATABASE_MAINTENANCE_DB`: DB có sẵn để chạy `CREATE/DROP DATABASE`. Mặc định `postgres`;
+  Test trên Aiven thì đặt `defaultdb`.
+- `DATABASE_REFRESH_DATA`: `sanitized` (mặc định) hoặc `real`. `real` giữ nguyên dữ liệu và tài
+  khoản thật, và **chỉ chạy được khi Test ở localhost**.
 - `SANITIZE_LOGIN_PASSWORD`: mật khẩu chung cho mọi tài khoản trong Test. Bỏ trống thì không
   tài khoản cũ nào đăng nhập được.
 - Các biến `POSTGRES_*` cũ vẫn chạy khi chưa đặt `DATABASE_ENV`, trừ lệnh refresh.
@@ -51,7 +56,8 @@ Production mà `NODE_ENV` khác `production`.
 
 3. Tạo `.env.refresh` và sửa `.env.local` theo bảng trên. **Không tự tạo DB Test**: lệnh
    refresh sẽ tạo và chỉ xóa DB do chính nó tạo.
-4. `npm run db:status`, rồi `npm run db:refresh-test`.
+4. Test trên máy dev: `npm run db:local:up` (`db:local:down` để tắt, dữ liệu vẫn còn).
+5. `npm run db:status`, rồi `npm run db:refresh-test`.
 
 ## Refresh Test từ Production
 
@@ -82,6 +88,10 @@ không bao giờ xuất hiện trong Test. App đang nối tới Test sẽ bị 
 - Mật khẩu truyền cho `pg_dump` qua biến môi trường; log được che mật khẩu và URL.
 
 ## Làm sạch dữ liệu
+
+Phần này áp dụng cho `DATABASE_REFRESH_DATA=sanitized`. Ở chế độ `real`, chỉ phiên đăng nhập,
+phản hồi API đã lưu và đường dẫn file bị bỏ. Khi đó Test chứa dữ liệu cá nhân thật: không chia
+sẻ volume hay bản dump của nó.
 
 Quy tắc nằm ở `src/common/database/tools/sanitize.config.ts`:
 
@@ -136,6 +146,7 @@ Không có lệnh revert cho Production: hãy viết migration mới để sửa
 | `pg_dump ... is older than the server` | Nâng cấp PostgreSQL client |
 | `permission denied for table` khi dump | Bảng tạo bởi tài khoản khác: `GRANT SELECT` cho `prod_readonly` |
 | `database "postgres" does not exist` | Đặt `DATABASE_MAINTENANCE_DB=defaultdb` |
-| `unrecognized parameter "pg_attver"` | Bản dump từ Aiven có thuộc tính riêng, chỉ khôi phục được vào server Aiven |
+| `unrecognized parameter "pg_attver"` | Chỉ gặp khi tự khôi phục bản dump Aiven vào Postgres thường (lệnh refresh đã tự bỏ thuộc tính này). Xuất ra SQL rồi xóa các dòng đó |
+| `ECONNREFUSED 127.0.0.1:5433` | Postgres local chưa chạy: mở Docker rồi `npm run db:local:up` |
 | Lỗi giữa lúc xóa Test và đổi tên | Test tạm thời không tồn tại. Chạy lại refresh |
 | Máy tắt đột ngột khi đang refresh | Lần chạy sau tự dọn. Nếu không chạy lại, xóa `db-refresh-*` trong thư mục tạm và DB `<test>_refreshing` vì có thể còn dữ liệu thật |

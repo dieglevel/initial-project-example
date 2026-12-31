@@ -148,7 +148,10 @@ async function assertNoEmailsInKeptColumns(
 export async function sanitizeDatabase(
   client: Client,
   config: SanitizeConfig,
-  loginPassword?: string,
+  {
+    loginPassword,
+    allowRealData = false,
+  }: { loginPassword?: string; allowRealData?: boolean } = {},
 ): Promise<number> {
   const columns = await getColumns(client);
   assertAllColumnsClassified(columns, config);
@@ -173,7 +176,9 @@ export async function sanitizeDatabase(
       );
       if (rowCount) throw new Error(`Excluded table ${table} contains data`);
     }
-    await assertNoEmailsInKeptColumns(client, columns, config);
+    if (!allowRealData) {
+      await assertNoEmailsInKeptColumns(client, columns, config);
+    }
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

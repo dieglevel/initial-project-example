@@ -1,7 +1,8 @@
 import { getConnection, parseDatabaseUrl } from "../database-target";
 import { confirmDatabaseName, getOption, SafeLogger } from "./console";
 import { refreshTestDatabase } from "./refresh-test-db";
-import { SANITIZE_CONFIG } from "./sanitize.config";
+import { parseRefreshData } from "./refresh-guards";
+import { REAL_DATA_CONFIG, SANITIZE_CONFIG } from "./sanitize.config";
 
 /** npm run db:refresh-test [-- --confirm=<tên DB Test>] */
 async function main(logger: SafeLogger) {
@@ -17,6 +18,8 @@ async function main(logger: SafeLogger) {
     "DATABASE_URL_PRODUCTION",
   );
   const target = getConnection("test", process.env);
+  const allowRealData =
+    parseRefreshData(process.env.DATABASE_REFRESH_DATA, target) === "real";
   const loginPassword = process.env.SANITIZE_LOGIN_PASSWORD;
   logger.addSecrets(source.password, target.password, loginPassword);
 
@@ -24,20 +27,23 @@ async function main(logger: SafeLogger) {
     source,
     target,
     maintenanceDatabase: process.env.DATABASE_MAINTENANCE_DB || "postgres",
-    sanitizeConfig: SANITIZE_CONFIG,
+    sanitizeConfig: allowRealData ? REAL_DATA_CONFIG : SANITIZE_CONFIG,
+    allowRealData,
     loginPassword,
     logger,
     confirm: () =>
       confirmDatabaseName(
-        `This reads Production "${source.database}" and REPLACES all data in Test "${target.database}".`,
+        `This reads Production "${source.database}" and REPLACES all data in Test "${target.database}"${allowRealData ? " on this machine with REAL, unsanitized data" : ""}.`,
         target.database,
         getOption(process.argv.slice(2), "confirm"),
       ),
   });
   logger.info(
-    loginPassword
-      ? "Log in as user<id> with SANITIZE_LOGIN_PASSWORD"
-      : "SANITIZE_LOGIN_PASSWORD is not set: existing accounts cannot log in",
+    allowRealData
+      ? "Test contains real data: log in with your usual account"
+      : loginPassword
+        ? "Log in as user<id> with SANITIZE_LOGIN_PASSWORD"
+        : "SANITIZE_LOGIN_PASSWORD is not set: existing accounts cannot log in",
   );
   logger.info("Next: npm run migration:run:test");
 }

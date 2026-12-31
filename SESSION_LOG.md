@@ -1,11 +1,17 @@
 # Current Session
 
+## 2026-12-31: Test database on the dev machine
+
+- `docker-compose.yml`: Postgres 17 on 127.0.0.1:5433 (`db:local:up` / `db:local:down`). `DATABASE_REFRESH_DATA=real` keeps real data, refused unless Test is on localhost.
+- Restore now runs per section and drops Aiven's `pg_attver` column option, so plain Postgres can be a target.
+- Roles `prod_readonly` / `test_app` created on Aiven; refreshed both Aiven `dieglevel_test` (sanitized) and the local database (real data).
+
 ## 2026-12-31: Production / Test database workflow
 
 - `DATABASE_ENV` + `DATABASE_URL_PRODUCTION` / `DATABASE_URL_TEST` (`database-target.ts`); legacy `POSTGRES_*` still works. App refuses Production unless `NODE_ENV=production`.
 - `db:refresh-test` (dump → staging DB → sanitize → swap), `db:status`, `migration:run:test`, `migration:run:production` (confirmation). TypeORM CLI now targets Test only. `start:dev:prod` removed.
 - New text / JSON columns must be added to `tools/sanitize.config.ts`, otherwise refresh stops.
-- Verification: unit specs plus end-to-end runs on a throwaway Postgres 17 container with fake data. **Not run on Aiven**: roles (`docs/database/setup-roles.sql`) and `.env.refresh` still have to be set up.
+- Verification: unit specs plus end-to-end runs on a throwaway Postgres 17 container with fake data.
 
 ## 2026-12-31: Upload storage → Cloudinary
 

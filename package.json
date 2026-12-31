@@ -30,6 +30,8 @@
     "migration:run:test": "node --env-file-if-exists=.env.local -r ts-node/register -r tsconfig-paths/register src/common/database/tools/migrate.cli.ts test",
     "migration:run:production": "node --env-file-if-exists=.env.prod -r ts-node/register -r tsconfig-paths/register src/common/database/tools/migrate.cli.ts production",
     "migration:revert": "npm run typeorm -- migration:revert",
+    "db:local:up": "docker compose --env-file .env.local up -d --wait",
+    "db:local:down": "docker compose --env-file .env.local down",
     "db:refresh-test": "node --env-file-if-exists=.env.local --env-file-if-exists=.env.refresh -r ts-node/register -r tsconfig-paths/register src/common/database/tools/db-refresh.cli.ts",
     "db:status": "node --env-file-if-exists=.env.local --env-file-if-exists=.env.refresh -r ts-node/register -r tsconfig-paths/register src/common/database/tools/db-status.cli.ts",
     "generate": "pnpm gen"

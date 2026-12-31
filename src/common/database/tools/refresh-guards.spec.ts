@@ -6,6 +6,7 @@ import {
   assertServers,
   assertSourceAccess,
   MANAGED_MARKER,
+  parseRefreshData,
 } from "./refresh-guards";
 
 const source: DatabaseConnection = {
@@ -88,6 +89,20 @@ describe("refresh guards", () => {
     expect(() =>
       assertDroppable("live_test", "live_test", MANAGED_MARKER),
     ).toThrow();
+  });
+});
+
+describe("real data mode", () => {
+  it("is refused unless Test runs on this machine", () => {
+    expect(parseRefreshData(undefined, target)).toBe("sanitized");
+    expect(() => parseRefreshData("real", target)).toThrow("localhost");
+    expect(() =>
+      parseRefreshData("real", { ...target, host: "localhost.evil.com" }),
+    ).toThrow("localhost");
+    expect(parseRefreshData("real", { ...target, host: "127.0.0.1" })).toBe(
+      "real",
+    );
+    expect(() => parseRefreshData("raw", target)).toThrow("must be");
   });
 });
 

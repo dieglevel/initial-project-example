@@ -1,0 +1,25 @@
+# Postgres cho máy dev (DB Test). Production nằm trên Aiven, không chạy ở đây.
+# Chạy: pnpm run db:local:up — LOCAL_DB_PASSWORD và LOCAL_DB_PORT lấy từ .env.local
+name: dieglevel
+
+services:
+  postgres:
+    image: postgres:17-alpine # cùng phiên bản major với Production
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: test_app
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:?Set LOCAL_DB_PASSWORD in .env.local}
+      POSTGRES_DB: postgres
+    ports:
+      # Chỉ máy này kết nối được: DB có thể chứa dữ liệu thật
+      - "127.0.0.1:${LOCAL_DB_PORT:-5433}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U test_app -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:

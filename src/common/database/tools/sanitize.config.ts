@@ -32,7 +32,7 @@ const SALT = "current_setting('sanitize.salt')";
 const hash = (value: string) => `md5(${SALT} || ${value})`;
 const redacted = rule("'[redacted]'");
 
-export const SANITIZE_CONFIG: SanitizeConfig = {
+export const SANITIZE_CONFIG = {
   auth_tokens: EXCLUDE_DATA,
   idempotency_record: EXCLUDE_DATA, // responseBody chứa nguyên phản hồi API
   migrations: { name: KEEP },
@@ -136,4 +136,21 @@ export const SANITIZE_CONFIG: SanitizeConfig = {
     playerName: rule(`'Player ' || left(${hash(`"playerId"`)}, 6)`),
     text: redacted,
   },
-};
+} satisfies SanitizeConfig;
+
+/**
+ * Chế độ dữ liệu thật (chỉ cho Test trên localhost): giữ nguyên mọi thứ, trừ
+ * phiên đăng nhập và đường dẫn file (để Test không xóa được ảnh của Production).
+ */
+export const REAL_DATA_CONFIG: SanitizeConfig = Object.fromEntries(
+  Object.entries<SanitizeConfig[string]>(SANITIZE_CONFIG).map(
+    ([table, policy]) => [
+      table,
+      policy === EXCLUDE_DATA || table === "files"
+        ? policy
+        : Object.fromEntries(
+            Object.keys(policy).map((column) => [column, KEEP]),
+          ),
+    ],
+  ),
+);
